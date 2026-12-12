@@ -1,6 +1,6 @@
-// Sound, with WebAudio. The engine is a recording of a P-51 idling (public/sfx/engine_idle.mp3),
-// looped and pitched up with the rpm, with a synthesized Merlin (exhaust note and propeller,
-// filtered by the throttle) rising over it as the power comes on. The rest is synthesized: the wind rising with airspeed, the six Brownings (one
+// Sound, with WebAudio. The engine is recordings of a P-51 (public/sfx/), crossfaded by power
+// setting, with a sputter when damaged; a synthesized Merlin (exhaust note and propeller) stands
+// in if they can't load. The rest is synthesized: the wind rising with airspeed, the six Brownings (one
 // pre-rendered round played per volley), the enemy's guns, hits on the airframe, explosions,
 // flak, the gear and flaps motors, the stall buffet.
 
@@ -83,33 +83,66 @@ export function initAudio() {
   buildWind();
 }
 
-// The recorded engine: rpm at which it plays at its own pitch.
-const IDLE_RPM = 1150;
-let rec = null; // { src, gain, filt }
+// The recorded engine: loops of a P-51 at each power setting (public/sfx/), crossfaded by the
+// throttle and nudged in pitch round each one's own rpm, and a sputtering loop for a damaged or
+// starving engine. Measured loudness (rms) levels them against each other; louder settings are
+// meant to sound louder. In the cockpit the cockpit cruise recording plays, outside the
+// external one.
+const LAYERS = [
+  { name: 'idle', file: 'engine_idle', at: 0, rpm: 1200, rms: 0.268, loud: 0.7 },
+  { name: 'taxi', file: 'engine_taxi', at: 0.18, rpm: 1524, rms: 0.179, loud: 0.8 },
+  { name: 'cruise', file: 'engine_cruise', at: 0.5, rpm: 2100, rms: 0.286, loud: 1, view: 'cockpit' },
+  { name: 'cruiseExt', file: 'engine_cruise_external', at: 0.5, rpm: 2100, rms: 0.086, loud: 1, view: 'outside' },
+  { name: 'climb', file: 'engine_climb', at: 0.78, rpm: 2604, rms: 0.185, loud: 1.1 },
+  { name: 'wep', file: 'engine_wep', at: 1, rpm: 3000, rms: 0.204, loud: 1.2 },
+];
+const SPUTTER = { file: 'engine_sputter' };
+const STOPS = [0, 0.18, 0.5, 0.78, 1];
+let rec = null; // { layers: { name: { src, gain, level } }, sputter, filt }
 
-/** Load the idle recording and loop it; its seam is crossfaded so the loop doesn't tick. */
+/** Decode a loop into a mono buffer, its seam crossfaded so it doesn't tick. */
+async function loadLoop(file) {
+  const res = await fetch(`sfx/${file}.mp3`);
+  if (!res.ok) throw new Error(file);
+  const buf = await ctx.decodeAudioData(await res.arrayBuffer());
+  const fade = Math.floor(buf.sampleRate * 0.12);
+  const n = buf.length - fade;
+  const loop = ctx.createBuffer(1, n, buf.sampleRate);
+  const o = loop.getChannelData(0);
+  const chans = [];
+  for (let c = 0; c < buf.numberOfChannels; c++) chans.push(buf.getChannelData(c));
+  for (let i = 0; i < buf.length; i++) {
+    let v = 0;
+    for (const a of chans) v += a[i];
+    v /= chans.length;
+    // the loop's start blends in from the recording's tail, so the end runs on into it
+    if (i < n) o[i] += i < fade ? v * (i / fade) : v;
+    else o[i - n] += v * (1 - (i - n) / fade);
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = loop; src.loop = true;
+  src.loopEnd = loop.duration;
+  const gain = ctx.createGain(); gain.gain.value = 0;
+  src.connect(gain);
+  src.start(0, Math.random() * loop.duration * 0.9);
+  return { src, gain };
+}
+
 async function loadEngineSample() {
   try {
-    const res = await fetch('sfx/engine_idle.mp3');
-    if (!res.ok) return;
-    const buf = await ctx.decodeAudioData(await res.arrayBuffer());
-    const fade = Math.floor(buf.sampleRate * 0.12);
-    const n = buf.length - fade;
-    const loop = ctx.createBuffer(buf.numberOfChannels, n, buf.sampleRate);
-    for (let c = 0; c < buf.numberOfChannels; c++) {
-      const a = buf.getChannelData(c), o = loop.getChannelData(c);
-      o.set(a.subarray(0, n));
-      // the loop's start blends in from the recording's tail, so the end runs on into it
-      for (let i = 0; i < fade; i++) { const k = i / fade; o[i] = a[i] * k + a[n + i] * (1 - k); }
+    const filt = ctx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 7000;
+    filt.connect(master);
+    const layers = {};
+    for (const L of LAYERS) {
+      const l = await loadLoop(L.file);
+      l.gain.connect(filt);
+      l.level = 0.45 * L.loud * (0.2 / L.rms);
+      layers[L.name] = l;
     }
-    const src = ctx.createBufferSource();
-    src.buffer = loop; src.loop = true;
-    const filt = ctx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 6000;
-    const gain = ctx.createGain(); gain.gain.value = 0;
-    src.connect(filt).connect(gain).connect(master);
-    src.start();
-    rec = { src, gain, filt };
-  } catch { /* no recording: the synthesized engine carries on alone */ }
+    const sputter = await loadLoop(SPUTTER.file);
+    sputter.gain.connect(filt);
+    rec = { layers, sputter, filt };
+  } catch { rec = null; /* the synthesized engine carries on alone */ }
 }
 
 function buildEngine() {
@@ -178,15 +211,33 @@ export function updateAudio(s, cockpit, paused) {
   engine.amOsc.frequency.setTargetAtTime(Math.max(5, (s.rpm * 0.479 / 60) * 4), t, k);
   engine.nf.frequency.setTargetAtTime(150 + s.rpm * 0.08, t, k);
   if (rec) {
-    // the recording carries the engine: pitched with the rpm (gently: it's an idle recording),
-    // a little quieter as the synthesized roar takes over at high power
-    const rate = Math.max(0.5, Math.min(1.8, Math.pow(Math.max(1, s.rpm) / IDLE_RPM, 0.62)));
-    rec.src.playbackRate.setTargetAtTime(rate, t, 0.12);
-    rec.gain.gain.setTargetAtTime(on ? 0.55 - s.throttle * 0.15 : 0, t, on ? 0.15 : 0.4);
-    rec.filt.frequency.setTargetAtTime(cockpit ? 2600 : 6000, t, 0.2);
-    // the synthesized engine fades in with the throttle
-    engine.ng.gain.setTargetAtTime(on ? 0.05 + s.throttle * 0.25 : 0, t, k);
-    engine.out.gain.setTargetAtTime(on ? s.throttle * s.throttle * 0.3 : 0, t, 0.15);
+    // the recordings carry the engine: an equal-power crossfade between the two loops either
+    // side of the throttle setting, each pitched round its own rpm
+    const x = Math.max(0, Math.min(1, s.throttle));
+    let i = 0;
+    while (i < STOPS.length - 2 && x > STOPS[i + 1]) i++;
+    const u = (x - STOPS[i]) / (STOPS[i + 1] - STOPS[i]);
+    const wAt = (at) => (at === STOPS[i] ? Math.cos(u * Math.PI / 2) : at === STOPS[i + 1] ? Math.sin(u * Math.PI / 2) : 0);
+    for (const L of LAYERS) {
+      const l = rec.layers[L.name];
+      let w = wAt(L.at);
+      if (L.view === 'cockpit' && !cockpit) w = 0;
+      if (L.view === 'outside' && cockpit) w = 0;
+      const rate = Math.max(0.85, Math.min(1.15, Math.sqrt(Math.max(100, s.rpm) / L.rpm)));
+      l.src.playbackRate.setTargetAtTime(on ? rate : Math.max(0.5, rate), t, 0.12);
+      l.gain.gain.setTargetAtTime(on ? w * l.level : 0, t, on ? 0.12 : 0.5);
+    }
+    // a damaged engine sputters, and so does one running out of fuel, or dying
+    const hurt = Math.max(0, Math.min(1, (0.75 - s.engine) / 0.45));
+    const starving = s.fuel > 0 && s.fuel < 4 ? 0.6 : 0;
+    const dying = !on && !paused && s.alive && s.rpm > 250 ? Math.min(1, s.rpm / 1500) : 0;
+    const sp = paused ? 0 : Math.max(on ? Math.max(hurt, starving) : 0, dying);
+    rec.sputter.gain.gain.setTargetAtTime(sp * 0.9, t, 0.2);
+    rec.sputter.src.playbackRate.setTargetAtTime(Math.max(0.6, Math.min(1.2, Math.sqrt(Math.max(300, s.rpm) / 2100))), t, 0.15);
+    rec.filt.frequency.setTargetAtTime(cockpit ? 3200 : 7000, t, 0.2);
+    // the synthesized engine stays quiet under the recordings
+    engine.ng.gain.setTargetAtTime(0, t, k);
+    engine.out.gain.setTargetAtTime(0, t, 0.15);
   } else {
     engine.ng.gain.setTargetAtTime(on ? 0.15 + s.throttle * 0.25 : 0, t, k);
     engine.out.gain.setTargetAtTime(on ? 0.16 + s.throttle * 0.22 : 0, t, 0.15);
