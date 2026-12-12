@@ -90,16 +90,20 @@ signed with the upload key in `ANDROID_UPLOAD_KEYSTORE_B64`, `ANDROID_UPLOAD_KEY
 | `src/main.js` | Start-up, menus, options, the showcase behind the menu, Android life-cycle, the updater's UI |
 | `src/game.js` | One sortie: flight steps, guns, damage, enemies, cameras, mission events |
 | `src/flight.js` | The flight model (pure; unit-tested) |
-| `src/terrain.js` | The island's height function, the airfield, forests (pure; unit-tested) |
+| `src/terrain.js` | The island's height function, the drawn ground's height, the airfield, forests (pure; unit-tested) |
 | `src/world.js` | Sky, sun, environment map, terrain mesh and its painted texture, sea, airfield, trees, clouds |
 | `src/plane.js` | The P-51D model and its moving parts |
 | `src/cockpit.js` | The cockpit and its live instrument panel |
 | `src/livery.js` | Paint schemes, painted on canvases; decals |
 | `src/geom.js` | Lofting helpers (fuselages, wings, tails) |
 | `src/enemies.js` | Enemy fighters and bombers, and their AI |
-| `src/ground.js` | Convoy vehicles and flak |
+| `src/ground.js` | Vehicles, heavy flak (88 mm) and light flak (quad 20 mm) |
 | `src/weapons.js` | Rounds, tracers, hit tests, lead computation |
-| `src/effects.js` | Smoke, fire, explosions, sparks, splashes, debris |
+| `src/effects.js` | Low-poly smoke and fire, glows, explosions, flak bursts, debris, aircraft breaking apart |
+| `src/scenery.js` | Villages, farms, trees; buildings and trees taking damage |
+| `src/scars.js` | Bullet pocks, burn marks and craters on the ground |
+| `src/soldiers.js` | Infantry: behaviour, wounds, instanced bodies |
+| `src/gauges.js` | The floating instruments |
 | `src/hud.js` | The HUD, radar, target boxes and the gunsight's lead reticle |
 | `src/controls.js` | Touch stick, tilt, throttle, buttons, free look, keyboard |
 | `src/missions.js` | The five missions |

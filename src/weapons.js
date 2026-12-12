@@ -20,7 +20,7 @@ const _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _z = new THREE.Vect
 export class Bullets {
   constructor(scene) {
     this.list = [];
-    for (let i = 0; i < MAX; i++) this.list.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0, owner: 0, tracer: false, dmg: 1 });
+    for (let i = 0; i < MAX; i++) this.list.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0, owner: 0, tracer: false, dmg: 1, fuse: false });
     this.next = 0;
     const g = new THREE.BoxGeometry(0.09, 0.09, 1);
     const mats = [
@@ -36,21 +36,24 @@ export class Bullets {
     });
   }
   /** owner: 0 = player, 1 = enemy. */
-  fire(p, v, owner, tracer, life = 2.6, dmg = 1) {
+  /** fuse: the round bursts (onFuse) when its life runs out, as a light flak shell does. */
+  fire(p, v, owner, tracer, life = 2.6, dmg = 1, fuse = false) {
     const b = this.list[this.next];
     this.next = (this.next + 1) % MAX;
-    b.p.copy(p); b.v.copy(v); b.life = life; b.owner = owner; b.tracer = tracer; b.dmg = dmg;
+    b.p.copy(p); b.v.copy(v); b.life = life; b.owner = owner; b.tracer = tracer; b.dmg = dmg; b.fuse = fuse;
     return b;
   }
   /**
    * Move every round; targets: [{ pos, r, owner, hit(bullet, point) }]. onGround(point) for a
-   * round striking the ground or the sea.
+   * round striking the ground or the sea; solid(a, b) → { b, point } for one striking a
+   * building, handled by onSolid(hit, bullet); onFuse(point, bullet) when a fused round bursts.
    */
-  update(dt, targets, onGround) {
+  update(dt, targets, onGround, solid = null, onSolid = null, onFuse = null) {
     const counts = [0, 0];
     for (const b of this.list) {
       if (b.life <= 0) continue;
       b.life -= dt;
+      if (b.life <= 0 && b.fuse) { onFuse && onFuse(b.p, b); continue; }
       _a.copy(b.p);
       b.v.y -= 9.81 * dt;
       b.v.multiplyScalar(1 - 0.12 * dt);
@@ -61,6 +64,10 @@ export class Bullets {
         if (segSphere(_a, b.p, t.pos, t.r)) { t.hit(b, b.p); b.life = 0; break; }
       }
       if (b.life <= 0) continue;
+      if (solid) {
+        const h = solid(_a, b.p);
+        if (h) { b.life = 0; onSolid(h, b); continue; }
+      }
       const g = surfaceAt(b.p.x, b.p.z);
       if (b.p.y < g) { b.life = 0; onGround(b.p.setY(g + 0.2), b); continue; }
       if (b.tracer) {

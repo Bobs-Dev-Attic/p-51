@@ -99,9 +99,49 @@ export function heightAt(x, z) {
   return h * (1 - w) + WORLD.fieldHeight * w;
 }
 
+// The drawn terrain is a grid of triangles through heightAt's values at its vertices. Between
+// vertices the true function has finer detail the mesh can't show, so everything that sits on
+// or hits the ground uses the mesh's own surface (once the world has set the grid), or things
+// would float above or sink into what you see.
+let grid = null; // { seg, step, h: Float32Array }
+
+/** Use the drawn terrain's grid (seg segments across WORLD.size) for ground heights. */
+export function setTerrainGrid(seg) {
+  const n = seg + 1, step = WORLD.size / seg, half = WORLD.size / 2;
+  const h = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = heightAt(i * step - half, j * step - half);
+  grid = { seg, n, step, half, h };
+  return grid;
+}
+
+/** Height of the drawn ground at (x, z): the triangle of the terrain mesh under the point. */
+export function groundAt(x, z) {
+  if (!grid) return heightAt(x, z);
+  const { n, step, half, h } = grid;
+  const gx = (x + half) / step, gz = (z + half) / step;
+  if (gx < 0 || gz < 0 || gx >= n - 1 || gz >= n - 1) return heightAt(x, z);
+  const ix = Math.floor(gx), iz = Math.floor(gz);
+  const fx = gx - ix, fz = gz - iz;
+  const a = h[iz * n + ix], d = h[iz * n + ix + 1], b = h[(iz + 1) * n + ix], c = h[(iz + 1) * n + ix + 1];
+  // the same split of each square into two triangles as three.js's PlaneGeometry
+  if (fx + fz <= 1) return a + (d - a) * fx + (b - a) * fz;
+  return c + (b - c) * (1 - fx) + (d - c) * (1 - fz);
+}
+
+/** The drawn ground's normal at (x, z). */
+export function groundNormal(x, z, out) {
+  const e = 2;
+  const hx = groundAt(x + e, z) - groundAt(x - e, z);
+  const hz = groundAt(x, z + e) - groundAt(x, z - e);
+  out.x = -hx; out.y = 2 * e; out.z = -hz;
+  const l = Math.hypot(out.x, out.y, out.z);
+  out.x /= l; out.y /= l; out.z /= l;
+  return out;
+}
+
 /** Surface height for collision: the sea counts as a surface at 0. */
 export function surfaceAt(x, z) {
-  return Math.max(WORLD.seaLevel, heightAt(x, z));
+  return Math.max(WORLD.seaLevel, groundAt(x, z));
 }
 
 /** Whether (x, z) is on the runway (or close enough to roll on it). */

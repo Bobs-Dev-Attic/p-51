@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { createWorld } from './world.js';
+import { Scenery } from './scenery.js';
 import { Game } from './game.js';
 import { createControls } from './controls.js';
 import { MISSIONS, MISSION_ORDER } from './missions.js';
@@ -36,6 +37,9 @@ loadMsg('BUILDING THE ISLAND…');
 // let the loading text paint before the long build
 await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
 const world = createWorld(renderer, S.quality);
+loadMsg('BUILDING THE VILLAGES…');
+await new Promise((r) => setTimeout(r, 0));
+world.scenery = new Scenery(world.scene, S.quality);
 loadMsg('ROLLING OUT THE MUSTANG…');
 await new Promise((r) => setTimeout(r, 0));
 const controls = createControls();

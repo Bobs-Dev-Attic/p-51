@@ -11,7 +11,9 @@ import { GroundTarget } from './ground.js';
 import { MISSIONS } from './missions.js';
 import { Hud } from './hud.js';
 import { Gauges } from './gauges.js';
-import { WORLD, surfaceAt, fieldWeight } from './terrain.js';
+import { Scars } from './scars.js';
+import { Soldiers } from './soldiers.js';
+import { WORLD, surfaceAt, fieldWeight, groundAt } from './terrain.js';
 import { settings, saveSettings, assists, recordScore } from './storage.js';
 import * as sfx from './audio.js';
 
@@ -28,6 +30,11 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.08, 70000);
     this.effects = new Effects(this.scene, settings().quality);
     this.bullets = new Bullets(this.scene);
+    this.scenery = world.scenery;
+    this.scars = new Scars(this.scene, settings().quality);
+    this.soldiers = new Soldiers(this.scene);
+    this.effects.onScar = (p, kind, size) => { if (groundAt(p.x, p.z) > 0.5) this.scars.scorch(p, size); };
+    this.prevPos = new THREE.Vector3();
     this.hud = new Hud();
     this.gauges = new Gauges(document.getElementById('gauges'));
     this.gauges.show(settings().gauges);
@@ -108,7 +115,11 @@ export class Game {
     this.controls.setGear(this.ctlGear);
     this.controls.setFlaps(this.ctlFlaps);
     s.throttle = this.controls.state.throttle;
+    this.flakLevel = this.M.flak ?? 0.8;
     this.M.setup(this);
+    // the enemy's side of the island is defended, whatever the mission (bar landing practice)
+    if (this.missionKey !== 'landing') this.setupFront();
+    this.prevPos.copy(s.pos);
     this.hud.score(0);
     this.hud.message(this.M.name, 2.5);
     // camera starts behind
@@ -123,6 +134,51 @@ export class Game {
     this.enemies = []; this.grounds = []; this.flakQ = [];
     this.bullets.clear();
     this.effects.clearWreckage();
+    this.soldiers.clear();
+    this.scars.clear();
+    if (this.scenery) this.scenery.reset();
+  }
+
+  /** The enemy's villages: light and heavy flak, soldiers, a few vehicles parked about. */
+  setupFront() {
+    if (!this.scenery) return;
+    const L = this.flakLevel;
+    for (const v of this.scenery.villages) {
+      if (!v.enemy) continue;
+      const a = Math.random() * Math.PI * 2;
+      const gun = (kind, d, ang) => this.spawnGround(kind, v.x + Math.cos(ang) * d, v.z + Math.sin(ang) * d, Math.random() * 6.28, { level: L });
+      gun('aagun', 70 + Math.random() * 40, a);
+      if (Math.random() < 0.6 * L) gun('aagun', 90 + Math.random() * 50, a + 2.4);
+      if (Math.random() < 0.6) gun('flak', 160 + Math.random() * 80, a + 1.2);
+      for (let k = 0; k < 2; k++) gun(Math.random() < 0.5 ? 'truck' : 'halftrack', 30 + Math.random() * 60, Math.random() * 6.28).speed = 0;
+      this.soldiers.squad(v.x, v.z, 8 + Math.floor(Math.random() * 8), 60);
+    }
+  }
+
+  /**
+   * An explosion at p of radius r and strength power: wrecks buildings, flattens trees, kills
+   * and throws soldiers, damages vehicles, and scars the ground with a crater if it's close to it.
+   */
+  blast(p, r, power, byPlayer = false) {
+    const ground = groundAt(p.x, p.z);
+    const h = p.y - ground;
+    if (h > r * 1.5) return;
+    const k = Math.max(0, 1 - h / (r * 1.5));
+    const down = this.scenery ? this.scenery.blast(p, r * 1.4 * k, power * k, this.effects) : [];
+    const men = this.soldiers.blast(p, r * 1.6 * k);
+    for (const t of this.grounds) {
+      if (!t.alive) continue;
+      const d = t.center.distanceTo(p);
+      if (d < r && t.damage(power * 0.25 * (1 - d / r)) && byPlayer) this.addScore(t.score);
+    }
+    if (byPlayer) {
+      for (const b of down) if (b.enemy) this.addScore(40);
+      if (men) this.addScore(15 * men);
+    }
+    if (ground > 0.5) {
+      if (h < r * 0.5) this.scars.crater(_v.set(p.x, ground, p.z), Math.max(1.5, r * 0.28 * k));
+      else this.scars.scorch(_v.set(p.x, ground, p.z), r * 0.6 * k);
+    }
   }
 
   spawnEnemy(type, pos, dir, skill) {
@@ -130,8 +186,8 @@ export class Game {
     this.enemies.push(e);
     return e;
   }
-  spawnGround(kind, x, z, hdg) {
-    const t = new GroundTarget(kind, this.scene, x, z, hdg);
+  spawnGround(kind, x, z, hdg, opts = {}) {
+    const t = new GroundTarget(kind, this.scene, x, z, hdg, { level: this.flakLevel, ...opts });
     this.grounds.push(t);
     return t;
   }
@@ -207,8 +263,15 @@ export class Game {
         this.bullets.fire(p, v, 1, tracer, 2.2, 1);
         if (Math.random() < 0.5) sfx.sfxAt('enemyGun', p.distanceTo(s.pos), this.panOf(p), 0.8);
       },
-      flak: (p, t) => this.flakQ.push({ p, t }),
-      onCrash: (e) => sfx.sfxAt('boom', e.pos.distanceTo(s.pos), this.panOf(e.pos), 1.2),
+      flak: (p, t, size = 1) => this.flakQ.push({ p, t, size }),
+      aaFire: (p, v, fuse) => {
+        this.bullets.fire(p, v, 1, true, fuse, 2.2, true);
+        if (Math.random() < 0.35) sfx.sfxAt('enemyGun', p.distanceTo(s.pos), this.panOf(p), 0.7);
+      },
+      onCrash: (e) => {
+        sfx.sfxAt('boom', e.pos.distanceTo(s.pos), this.panOf(e.pos), 1.2);
+        this.blast(e.pos, e.type === 'bomber' ? 24 : 16, e.type === 'bomber' ? 90 : 60, true);
+      },
     };
     for (const e of this.enemies) e.update(dt, ectx);
     for (const t of this.grounds) t.update(dt, ectx);
@@ -217,10 +280,14 @@ export class Game {
     for (const f of this.flakQ) {
       f.t -= dt;
       if (f.t <= 0) {
-        this.effects.flak(f.p);
+        // the burst: bigger shells, bigger clouds, a wider reach
+        this.effects.flak(f.p, f.size);
         const d = f.p.distanceTo(s.pos);
-        sfx.sfxAt('flak', d, this.panOf(f.p), 1);
-        if (d < 32 && s.alive) this.takeDamage((32 - d) * 1.3, 'flak');
+        sfx.sfxAt('flak', d, this.panOf(f.p), 0.7 + f.size * 0.4);
+        const reach = 30 * f.size;
+        if (d < reach && s.alive) this.takeDamage((reach - d) * 1.3, 'flak');
+        if (d < reach * 2.5) this.shake = Math.max(this.shake, (1 - d / (reach * 2.5)) * 1.2);
+        if (f.p.y - groundAt(f.p.x, f.p.z) < 20) this.blast(f.p, 10, 20);
       }
     }
     this.flakQ = this.flakQ.filter((f) => f.t > 0);
@@ -230,7 +297,50 @@ export class Game {
     for (const e of this.enemies) tg.push({ pos: e.pos, r: e.r, owner: 1, alive: () => e.alive, hit: (b, p) => this.hitEnemy(e, b, p) });
     for (const t of this.grounds) tg.push({ pos: t.center, r: t.r, owner: 1, alive: () => t.alive, hit: (b, p) => this.hitGround(t, b, p) });
     tg.push({ pos: s.pos, r: 4.5, owner: 0, alive: () => s.alive && !this.ended, hit: (b, p) => { this.effects.spark(p, 3); this.takeDamage(0.9 * b.dmg, 'gun'); } });
-    this.bullets.update(dt, tg, (p, b) => { if (b.owner === 0 && p.distanceTo(s.pos) < 2500) this.effects.impact(p); });
+    this.bullets.update(dt, tg,
+      // a round into the ground: dust, a pock mark, and anyone standing too close
+      (p, b) => {
+        const d = p.distanceTo(s.pos);
+        if (d < 2500) this.effects.impact(p);
+        if (b.owner === 0) {
+          if (d < 2200 && p.y > 0.5) this.scars.pock(p);
+          const n = this.soldiers.splash(p, 2.2);
+          if (n) { this.addScore(15 * n); this.hud.hitMarker(); }
+        }
+      },
+      this.scenery ? (a, b) => this.scenery.solid(a, b) : null,
+      // a round into a building: chips and dust; enough of them and it comes down
+      (h, b) => {
+        this.effects.impact(h.point);
+        if (Math.random() < 0.4) this.effects.spark(h.point, 2);
+        if (b.owner !== 0) return;
+        this.hud.hitMarker();
+        if (this.scenery.damageBuilding(h.b, b.dmg, this.effects)) {
+          sfx.sfxAt('boom', h.point.distanceTo(s.pos), this.panOf(h.point), 0.9);
+          this.scars.scorch(h.b, 9);
+          const men = this.soldiers.blast(h.point, 14);
+          if (h.b.enemy) { this.addScore(40 + 15 * men); this.hud.message('BUILDING DESTROYED', 1.2, 'good'); }
+        }
+      },
+      // light flak rounds bursting at the end of their fuses
+      (p) => {
+        this.effects.flakLight(p);
+        const d = p.distanceTo(s.pos);
+        if (d < 9 && s.alive) this.takeDamage((9 - d) * 0.4, 'flak');
+      });
+    // a building in the way
+    if (s.alive && !s.onGround && this.scenery && s.agl < 30) {
+      const hit = this.scenery.solid(this.prevPos, s.pos);
+      if (hit) { s.alive = false; s.crashed = true; this.flightEvent('crash'); }
+    }
+    this.prevPos.copy(s.pos);
+
+    // the soldiers, and what burns
+    this.soldiers.update(dt, {
+      planePos: s.pos, planeVel: s.vel, planeAlive: s.alive && !this.ended,
+      fire: (p, v) => this.bullets.fire(p, v, 1, false, 1.4, 0.35),
+    });
+    if (this.scenery) this.scenery.update(dt, this.effects, this.camera.position);
 
     // our own smoke when hit
     const dmg = 1 - this.health / 100;
@@ -323,8 +433,9 @@ export class Game {
     if (t.damage(b.dmg)) {
       this.addScore(t.score);
       this.effects.explosion(t.center, t.kind === 'flak' ? 1.0 : 1.2);
+      this.blast(t.center, 12, 30, true);
       sfx.sfxAt('boom', t.pos.distanceTo(this.state.pos), this.panOf(t.pos), 1);
-      this.hud.message(t.kind === 'flak' ? 'FLAK GUN DESTROYED' : 'VEHICLE DESTROYED', 1.5, 'good');
+      this.hud.message(t.kind === 'flak' || t.kind === 'aagun' ? 'FLAK GUN DESTROYED' : 'VEHICLE DESTROYED', 1.5, 'good');
     }
   }
 
@@ -365,6 +476,7 @@ export class Game {
       const v = s.vel.clone();
       v.y = Math.abs(v.y) * 0.35;
       this.effects.breakApart(this.plane.root, v, fighterPieces(), { violence: 1.1, burn: 0.8, life: 60 });
+      this.blast(s.pos, 16, 60, true);
       this.buzz(400);
       this.view = 0;
       if (!this.ended) this.end(false, ev === 'water' ? 'You went into the sea.' : 'You crashed.', 3);
