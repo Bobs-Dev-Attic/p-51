@@ -76,7 +76,7 @@ export function initAudio() {
   master = ctx.createGain();
   master.gain.value = volume;
   const comp = ctx.createDynamicsCompressor();
-  comp.threshold.value = -14; comp.ratio.value = 4;
+  comp.threshold.value = -10; comp.ratio.value = 3; // gentle, so the guns keep their punch
   master.connect(comp).connect(ctx.destination);
   makeBuffers();
   buildEngine();
@@ -227,7 +227,8 @@ export function updateAudio(s, cockpit, paused) {
       if (L.view === 'outside' && cockpit) w = 0;
       const rate = Math.max(0.85, Math.min(1.15, Math.sqrt(Math.max(100, s.rpm) / L.rpm)));
       l.src.playbackRate.setTargetAtTime(on ? rate : Math.max(0.5, rate), t, 0.12);
-      l.gain.gain.setTargetAtTime(on ? w * l.level : 0, t, on ? 0.12 : 0.5);
+      // the engine ducks while the guns fire, so they stand out over it
+      l.gain.gain.setTargetAtTime(on ? w * l.level * (gunVoice ? GUN_DUCK : 1) : 0, t, gunVoice ? 0.04 : on ? 0.25 : 0.5);
     }
     // a damaged engine sputters, and so does one running out of fuel, or dying
     const hurt = Math.max(0, Math.min(1, (0.75 - s.engine) / 0.45));
@@ -293,6 +294,8 @@ export function resumeAudio() { if (ctx && ctx.state === 'suspended') ctx.resume
 const GUN_FILES = Array.from({ length: 17 }, (_, i) => `gun_${String(i + 1).padStart(2, '0')}`);
 const guns = []; // decoded mono buffers
 let gunVoice = null; // { src, gain, until }
+const GUN_LEVEL = 1.25; // well over the engine
+const GUN_DUCK = 0.5; // the engine's level while the guns fire
 let lastGun = -1;
 let enemyGunT = 0;
 
@@ -327,7 +330,7 @@ function startGunVoice(at, fadeIn) {
   src.playbackRate.value = 0.97 + Math.random() * 0.06;
   const g = ctx.createGain();
   g.gain.setValueAtTime(0, at);
-  g.gain.linearRampToValueAtTime(0.85, at + fadeIn);
+  g.gain.linearRampToValueAtTime(GUN_LEVEL, at + fadeIn);
   src.connect(g).connect(master);
   src.start(at);
   return { src, gain: g, until: at + buf.duration / src.playbackRate.value };
