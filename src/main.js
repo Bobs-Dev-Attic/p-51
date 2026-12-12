@@ -130,6 +130,8 @@ $('pause-options').addEventListener('click', () => { optionsFrom = 'pause'; open
 // --- options -------------------------------------------------------------------------------
 const OPT = [
   ['o-tilt', 'tilt', (v) => v === '1', (v) => (v ? '1' : '0')],
+  ['o-stickmode', 'stickMode', String, String],
+  ['o-gauges', 'gauges', (v) => v === '1', (v) => (v ? '1' : '0')],
   ['o-invert', 'invert', (v) => v === '1', (v) => (v ? '1' : '0')],
   ['o-sens', 'sensitivity', Number, String],
   ['o-assist', 'assist', String, String],
@@ -151,6 +153,7 @@ for (const [id, key, from] of OPT) {
     const v = from($(id).value);
     saveSettings({ [key]: v });
     if (key === 'volume') setVolume(v);
+    if (key === 'gauges') game.gauges.show(v);
     if (key === 'quality') $('o-note').textContent = 'The new graphics setting takes effect next time the game starts.';
     if (key === 'tilt' && v) { controls.calibrate(); $('o-note').textContent = 'Hold the phone as you like to fly level: that is the centre (CALIBRATE TILT resets it).'; }
     if (key === 'assist' && game.running) game.assist = assists(v);

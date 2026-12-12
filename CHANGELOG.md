@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0
+- Floating gauges: an altimeter, an artificial horizon, a compass bubble and a fuel gauge over the
+  view. Show or hide them with the GAUGES button (I on a keyboard) or in Options.
+- Fuel: the tanks hold 269 gallons, and the engine burns about 50 an hour cruising and 170 at full
+  throttle. The engine stops when they run dry, with a LOW FUEL warning first. Stop on the airfield
+  to refuel.
+- The stick stays in one place now, instead of following your thumb, with a small dead zone in the
+  middle. The old floating stick is under Options → Stick position.
+
 ## 0.1.1
 - The version and build number are always on screen (bottom left), as well as on the menu.
 - Landscape only: the Android app was already locked to landscape; in a browser the game now goes

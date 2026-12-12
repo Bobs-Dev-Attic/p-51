@@ -137,7 +137,7 @@ function buildWind() {
 export function updateAudio(s, cockpit, paused) {
   if (!ctx || !engine || !Number.isFinite(s.rpm + s.ias + s.throttle)) return;
   const t = ctx.currentTime;
-  const on = !paused && s.alive && s.engine > 0 && s.rpm > 100;
+  const on = !paused && s.alive && s.engine > 0 && s.fuel > 0 && s.rpm > 100;
   const fire = (s.rpm / 60) * 6; // firing frequency
   const k = 0.08;
   engine.o1.frequency.setTargetAtTime(Math.max(20, fire / 2), t, k);

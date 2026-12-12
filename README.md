@@ -8,11 +8,11 @@ Built with **Three.js** and **Vite**, packaged for Android with **Capacitor**, o
 aircraft, the island and the textures are built from code, and the sounds are synthesized.
 
 ## Flying
-- **Stick**: drag on the left half of the screen. Left and right roll; drag down to pull the nose
+- **Stick**: drag on the left half of the screen (a fixed stick, or one that floats to your thumb: Options). Left and right roll; drag down to pull the nose
   up, as with a real stick (swap it in Options). Or choose **Tilt the phone** in Options.
 - **Throttle**: the lever on the right edge. **Rudder**: the pedals at the bottom.
 - **FIRE**: six .50-calibre Brownings converging 300 yards ahead, 1,880 rounds.
-- **GEAR**, **FLAPS** (up, take-off, full), **VIEW** (chase, cockpit, far chase). Drag the right of
+- **GEAR**, **FLAPS** (up, take-off, full), **VIEW** (chase, cockpit, far chase), **GAUGES** (altimeter, horizon, compass, fuel over the view). Drag the right of
   the screen to look around.
 - Keyboard in a browser: arrows or WASD, Shift/Ctrl throttle, Q/E rudder, Space fire, G gear,
   F flaps, V view, P pause.

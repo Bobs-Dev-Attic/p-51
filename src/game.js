@@ -2,7 +2,7 @@
 // rounds and the particles, runs the cameras (chase, cockpit, far chase; free look on any),
 // applies damage, and tells the mission and the HUD what happened.
 import * as THREE from 'three';
-import { createState, placeOnGround, placeInAir, step } from './flight.js';
+import { createState, placeOnGround, placeInAir, step, P51 } from './flight.js';
 import { buildP51 } from './plane.js';
 import { Effects } from './effects.js';
 import { Bullets, GUN, leadPoint } from './weapons.js';
@@ -10,8 +10,9 @@ import { Enemy } from './enemies.js';
 import { GroundTarget } from './ground.js';
 import { MISSIONS } from './missions.js';
 import { Hud } from './hud.js';
-import { WORLD, surfaceAt } from './terrain.js';
-import { settings, assists, recordScore } from './storage.js';
+import { Gauges } from './gauges.js';
+import { WORLD, surfaceAt, fieldWeight } from './terrain.js';
+import { settings, saveSettings, assists, recordScore } from './storage.js';
 import * as sfx from './audio.js';
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler();
@@ -28,6 +29,8 @@ export class Game {
     this.effects = new Effects(this.scene, settings().quality);
     this.bullets = new Bullets(this.scene);
     this.hud = new Hud();
+    this.gauges = new Gauges(document.getElementById('gauges'));
+    this.gauges.show(settings().gauges);
     this.state = createState();
     this.plane = null;
     this.livery = null;
@@ -81,7 +84,7 @@ export class Game {
     this.engineFire = false;
     this.time = 0;
     const s = this.state;
-    s.engine = 1; s.controlHealth = 1;
+    s.engine = 1; s.controlHealth = 1; s.fuel = P51.fuel;
     this.plane.root.visible = true;
     const start = this.M.start;
     if (start === 'ground') {
@@ -145,6 +148,11 @@ export class Game {
       if (ev === 'pause') { this.onPause && this.onPause(); continue; }
       if (this.paused || !this.running) continue;
       if (ev === 'view') this.view = (this.view + 1) % VIEWS.length;
+      if (ev === 'gauges') {
+        const on = !settings().gauges;
+        saveSettings({ gauges: on });
+        this.gauges.show(on);
+      }
       if (ev === 'gear') {
         if (this.state.onGround) { this.hud.message('NOT ON THE GROUND!', 1.5); continue; }
         this.ctlGear = this.ctlGear > 0.5 ? 0 : 1;
@@ -179,6 +187,12 @@ export class Game {
     this.plane.root.position.copy(s.pos);
     this.plane.root.quaternion.copy(s.q);
     this.plane.update(s, ctl, dt);
+    // stopped on the airfield: the bowser tops up the tanks
+    if (s.alive && s.onGround && s.groundSpeed < 0.5 && fieldWeight(s.pos.x, s.pos.z) > 0.5 && s.fuel < P51.fuel - 0.5) {
+      if (!this.refuelling) { this.refuelling = true; this.hud.message('REFUELLING', 2); }
+      s.fuel = Math.min(P51.fuel, s.fuel + dt * 30);
+      if (s.fuel >= P51.fuel - 0.5) { this.refuelling = false; this.hud.message('TANKS FULL', 1.5, 'good'); }
+    } else this.refuelling = false;
 
     // guns
     this.gunT -= dt;
@@ -244,6 +258,8 @@ export class Game {
     this.updateCamera(dt);
     this.world.update(this.camera);
     this.hud.update(dt, this);
+    this.gauges.update(dt, s);
+    document.getElementById('gauges-btn').classList.toggle('on', settings().gauges);
     // g effects: grey-out pulling hard, red-out pushing
     const gl = s.g;
     const grey = Math.max(0, Math.min(0.85, (gl - 5.5) / 3.5));

@@ -33,11 +33,13 @@
     <div id="warn"></div>
     <div id="banner"></div>
     <canvas id="radar"></canvas>
+    <canvas id="gauges"></canvas>
 
     <!-- touch controls -->
     <div id="stick-zone"><div id="stick-base"><div id="stick-knob"></div></div><span class="hint">DRAG TO FLY</span></div>
     <div id="look-zone"></div>
     <div id="buttons-top">
+      <button id="gauges-btn">GAUGES</button>
       <button id="view-btn">VIEW</button>
       <button id="gear-btn">GEAR<small>DOWN</small></button>
       <button id="flaps-btn">FLAPS<small>UP</small></button>
@@ -80,6 +82,8 @@
     <h1>OPTIONS</h1>
     <div class="opts">
       <label>Controls <select id="o-tilt"><option value="0">Touch stick</option><option value="1">Tilt the phone</option></select></label>
+      <label>Stick position <select id="o-stickmode"><option value="fixed">Fixed in place</option><option value="floating">Floats to where you touch</option></select></label>
+      <label>Floating gauges <select id="o-gauges"><option value="1">Shown</option><option value="0">Hidden</option></select></label>
       <label>Stick <select id="o-invert"><option value="0">Drag down = nose up (as a real stick)</option><option value="1">Drag up = nose up</option></select></label>
       <label>Sensitivity <input id="o-sens" type="range" min="0.5" max="1.6" step="0.05" /></label>
       <label>Flying <select id="o-assist"><option value="arcade">Arcade: no stalls, auto rudder, tough</option><option value="normal">Normal: auto rudder</option><option value="sim">Simulation: no help</option></select></label>

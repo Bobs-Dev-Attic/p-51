@@ -42,6 +42,7 @@ canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #banner.bad { color: #ff6a50; }
 #hud.cockpit #radar { left: auto; right: calc(170px + env(safe-area-inset-right)); bottom: 130px; width: 90px; height: 90px; transform: none; }
 #hud.cockpit #rudder { bottom: 12px; }
+#gauges { position: absolute; left: calc(10px + env(safe-area-inset-left)); top: 92px; width: 150px; height: 150px; pointer-events: none; opacity: 0.92; }
 #radar { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: 110px; height: 110px; }
 
 #stick-zone { position: absolute; left: 0; top: 70px; bottom: 0; width: 44%; }
