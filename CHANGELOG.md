@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+- The version and build number are always on screen (bottom left), as well as on the menu.
+- Landscape only: the Android app was already locked to landscape; in a browser the game now goes
+  full screen and locks to landscape on the first touch, and asks you to turn the phone sideways
+  where it can't.
+- Every change now bumps the version and is listed here (see CLAUDE.md).
+
 ## 0.1.0
 First version.
 - The P-51D Mustang built from code to the three-view: lofted fuselage with the belly scoop, bubble
