@@ -133,6 +133,7 @@ export class Game {
     for (const t of this.grounds) t.dispose(this.scene);
     this.enemies = []; this.grounds = []; this.flakQ = [];
     this.bullets.clear();
+    sfx.gunTrigger(false);
     this.effects.clearWreckage();
     this.soldiers.clear();
     this.scars.clear();
@@ -226,7 +227,7 @@ export class Game {
 
   update(dt) {
     this.handleEvents();
-    if (!this.running || this.paused) { sfx.updateAudio(this.state, VIEWS[this.view] === 'cockpit', true); return; }
+    if (!this.running || this.paused) { sfx.updateAudio(this.state, VIEWS[this.view] === 'cockpit', true); sfx.gunTrigger(false); sfx.updateFlyby([], this.state, _up, true); return; }
     dt = Math.min(dt, 0.05);
     this.time += dt;
     const s = this.state;
@@ -254,6 +255,7 @@ export class Game {
     // guns
     this.gunT -= dt;
     if (ctl.fire && s.alive && this.ammo > 0) this.fireGuns();
+    this.gunRec = sfx.gunTrigger(ctl.fire && s.alive && this.ammo > 0);
 
     // enemies and ground targets
     const ectx = {
@@ -261,12 +263,12 @@ export class Game {
       effects: this.effects, others: this.enemies, dt,
       fire: (p, v, tracer) => {
         this.bullets.fire(p, v, 1, tracer, 2.2, 1);
-        if (Math.random() < 0.5) sfx.sfxAt('enemyGun', p.distanceTo(s.pos), this.panOf(p), 0.8);
+        sfx.sfxEnemyGuns(p.distanceTo(s.pos), this.panOf(p));
       },
       flak: (p, t, size = 1) => this.flakQ.push({ p, t, size }),
       aaFire: (p, v, fuse) => {
         this.bullets.fire(p, v, 1, true, fuse, 2.2, true);
-        if (Math.random() < 0.35) sfx.sfxAt('enemyGun', p.distanceTo(s.pos), this.panOf(p), 0.7);
+        sfx.sfxEnemyGuns(p.distanceTo(s.pos) * 1.3, this.panOf(p));
       },
       onCrash: (e) => {
         sfx.sfxAt('boom', e.pos.distanceTo(s.pos), this.panOf(e.pos), 1.2);
@@ -377,6 +379,9 @@ export class Game {
     const red = Math.max(0, Math.min(0.6, (-gl - 2) / 3));
     document.getElementById('gfx').style.background = red > grey ? `rgba(140,0,0,${red})` : `radial-gradient(circle, rgba(0,0,0,${grey * 0.5}) 30%, rgba(0,0,0,${grey}) 75%)`;
     sfx.updateAudio(s, VIEWS[this.view] === 'cockpit', false);
+    // enemy aircraft you can hear going by
+    _w.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    sfx.updateFlyby(this.enemies.filter((e) => !e.gone), s, _w, false);
   }
 
   panOf(p) {
@@ -408,7 +413,9 @@ export class Game {
       this.ammo--;
       n++;
     }
-    if (n) { sfx.sfxGun(); this.shake = Math.max(this.shake, 0.35); }
+    // the recorded guns play while the trigger is held (gunTrigger, in update); the synthesized
+    // round only stands in until they've loaded
+    if (n) { if (!this.gunRec) sfx.sfxGun(); this.shake = Math.max(this.shake, 0.35); }
     if (this.ammo <= 0) this.hud.message('OUT OF AMMUNITION', 2);
     if (this.ammo === 200) this.hud.message('AMMO LOW', 1.5);
   }

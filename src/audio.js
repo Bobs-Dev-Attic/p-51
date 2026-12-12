@@ -71,7 +71,8 @@ export function initAudio() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
-  ctx = new AC();
+  // 32 kHz, the recordings' own rate: they decode without resampling, in two thirds the memory
+  try { ctx = new AC({ sampleRate: 32000, latencyHint: 'interactive' }); } catch { ctx = new AC(); }
   master = ctx.createGain();
   master.gain.value = volume;
   const comp = ctx.createDynamicsCompressor();
@@ -79,7 +80,8 @@ export function initAudio() {
   master.connect(comp).connect(ctx.destination);
   makeBuffers();
   buildEngine();
-  loadEngineSample();
+  loadEngineSample().then(loadGuns);
+  buildFlyby();
   buildWind();
 }
 
@@ -281,3 +283,179 @@ export function setVolume(v) {
 
 export function suspendAudio() { if (ctx && ctx.state === 'running') ctx.suspend(); }
 export function resumeAudio() { if (ctx && ctx.state === 'suspended') ctx.resume(); }
+
+// --- recorded guns ----------------------------------------------------------------------------
+// Seventeen recordings of the Mustang's six .50s in sustained fire (public/sfx/gun_NN.mp3), each
+// about 5 s. Each squeeze of the trigger plays a different one from its start; held, it
+// crossfades into another; let go, it stops with a quick fade. The enemy's fire is short snatches
+// of the same recordings, duller and quieter with distance.
+
+const GUN_FILES = Array.from({ length: 17 }, (_, i) => `gun_${String(i + 1).padStart(2, '0')}`);
+const guns = []; // decoded mono buffers
+let gunVoice = null; // { src, gain, until }
+let lastGun = -1;
+let enemyGunT = 0;
+
+async function decodeMono(file) {
+  const res = await fetch(`sfx/${file}.mp3`);
+  if (!res.ok) throw new Error(file);
+  const buf = await ctx.decodeAudioData(await res.arrayBuffer());
+  if (buf.numberOfChannels === 1) return buf;
+  const mono = ctx.createBuffer(1, buf.length, buf.sampleRate);
+  const o = mono.getChannelData(0);
+  for (let c = 0; c < buf.numberOfChannels; c++) { const a = buf.getChannelData(c); for (let i = 0; i < buf.length; i++) o[i] += a[i] / buf.numberOfChannels; }
+  return mono;
+}
+
+async function loadGuns() {
+  for (const f of GUN_FILES) {
+    try { guns.push(await decodeMono(f)); } catch { /* skip a file that won't load */ }
+  }
+}
+
+function pickGun() {
+  let i = Math.floor(Math.random() * guns.length);
+  if (guns.length > 1 && i === lastGun) i = (i + 1) % guns.length;
+  lastGun = i;
+  return guns[i];
+}
+
+function startGunVoice(at, fadeIn) {
+  const buf = pickGun();
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.playbackRate.value = 0.97 + Math.random() * 0.06;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, at);
+  g.gain.linearRampToValueAtTime(0.85, at + fadeIn);
+  src.connect(g).connect(master);
+  src.start(at);
+  return { src, gain: g, until: at + buf.duration / src.playbackRate.value };
+}
+
+function stopVoice(v, at, fade) {
+  v.gain.gain.cancelScheduledValues(at);
+  v.gain.gain.setValueAtTime(v.gain.gain.value, at);
+  v.gain.gain.linearRampToValueAtTime(0, at + fade);
+  try { v.src.stop(at + fade + 0.02); } catch { /* already stopped */ }
+}
+
+/** Per frame: whether our guns are firing. Returns false if the recordings aren't ready yet. */
+export function gunTrigger(on) {
+  if (!ctx || !guns.length) return false;
+  const t = ctx.currentTime;
+  if (on) {
+    if (!gunVoice) gunVoice = startGunVoice(t, 0.012);
+    else if (t > gunVoice.until - 0.35) {
+      // held: crossfade into another recording before this one runs out
+      const next = startGunVoice(t, 0.08);
+      stopVoice(gunVoice, t, 0.1);
+      gunVoice = next;
+    }
+  } else if (gunVoice) {
+    stopVoice(gunVoice, t, 0.06);
+    gunVoice = null;
+  }
+  return true;
+}
+
+/** Enemy guns at distance d (m): a short snatch of a recording, quieter and duller far off. */
+export function sfxEnemyGuns(d, pan = 0) {
+  if (!ctx) return;
+  if (!guns.length) { sfxAt('enemyGun', d, pan, 0.8); return; }
+  const t = ctx.currentTime;
+  if (t < enemyGunT) return;
+  const dur = 0.18 + Math.random() * 0.22;
+  enemyGunT = t + dur * 0.8;
+  const g0 = 0.7 * Math.min(1, 90 / Math.max(30, d));
+  if (g0 < 0.02) return;
+  const buf = guns[Math.floor(Math.random() * guns.length)];
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.playbackRate.value = 0.82 + Math.random() * 0.1; // a different gun, a slower, deeper note
+  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = Math.max(500, 6000 - d * 6);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(g0, t + 0.01);
+  g.gain.setValueAtTime(g0, t + dur - 0.04); g.gain.linearRampToValueAtTime(0, t + dur);
+  let node = src.connect(f).connect(g);
+  if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); node = node.connect(p); }
+  node.connect(master);
+  src.start(t, Math.random() * (buf.duration - dur - 0.1));
+  src.stop(t + dur + 0.02);
+}
+
+// --- flybys ---------------------------------------------------------------------------------
+// The nearest enemy aircraft has an engine you can hear: the external cruise recording, its pitch
+// shifted by the Doppler effect (rising as it closes, falling as it goes), panned to where it is;
+// and a rushing whoosh as one passes close.
+
+let flyby = null; // { src, gain, pan, filt, lastDist, lastId }
+
+function buildFlyby() {
+  // started once the engine recordings are in (they share the external cruise loop)
+  const wait = setInterval(() => {
+    if (!rec) return;
+    clearInterval(wait);
+    const buf = rec.layers.cruiseExt.src.buffer;
+    const src = ctx.createBufferSource();
+    src.buffer = buf; src.loop = true;
+    const filt = ctx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 3000;
+    const gain = ctx.createGain(); gain.gain.value = 0;
+    const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    let node = src.connect(filt).connect(gain);
+    if (pan) node = node.connect(pan);
+    node.connect(master);
+    src.start(0, Math.random() * buf.duration);
+    flyby = { src, gain, pan, filt, lastDist: 1e9, lastId: null };
+  }, 500);
+}
+
+const _rel = { x: 0, y: 0, z: 0 };
+/**
+ * Per frame. others: [{ id, pos, vel, type }] (enemy aircraft); me: { pos, vel }; right: the
+ * listener's right-hand unit vector (for panning).
+ */
+export function updateFlyby(others, me, right, paused) {
+  if (!ctx || !flyby) return;
+  const t = ctx.currentTime;
+  let best = null, bd = 1e9;
+  for (const o of others) {
+    const d = Math.hypot(o.pos.x - me.pos.x, o.pos.y - me.pos.y, o.pos.z - me.pos.z);
+    if (d < bd) { bd = d; best = o; }
+  }
+  const R = 1100;
+  if (!best || bd > R || paused) { flyby.gain.gain.setTargetAtTime(0, t, 0.3); flyby.lastDist = 1e9; return; }
+  _rel.x = (best.pos.x - me.pos.x) / bd; _rel.y = (best.pos.y - me.pos.y) / bd; _rel.z = (best.pos.z - me.pos.z) / bd;
+  // closing speed along the line between us (positive: approaching)
+  const vr = -((best.vel.x - me.vel.x) * _rel.x + (best.vel.y - me.vel.y) * _rel.y + (best.vel.z - me.vel.z) * _rel.z);
+  const c = 340;
+  const doppler = Math.max(0.55, Math.min(1.7, c / Math.max(60, c - vr)));
+  const base = best.type === 'bomber' ? 0.72 : 0.92;
+  flyby.src.playbackRate.setTargetAtTime(doppler * base, t, 0.06);
+  const k = 1 - bd / R;
+  flyby.gain.gain.setTargetAtTime(k * k * (best.type === 'bomber' ? 1.6 : 1.2), t, 0.08);
+  flyby.filt.frequency.setTargetAtTime(1200 + 5000 * k, t, 0.1);
+  if (flyby.pan) flyby.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, (_rel.x * right.x + _rel.y * right.y + _rel.z * right.z) * 0.9)), t, 0.05);
+  // the whoosh: close, fast, and just past its nearest
+  if (best.id === flyby.lastId && bd > flyby.lastDist && flyby.lastDist < 90 && Math.abs(vr) > 40 && !flyby.whooshed) {
+    whoosh(Math.min(1, 60 / Math.max(10, flyby.lastDist)));
+    flyby.whooshed = true;
+  }
+  if (bd > 150) flyby.whooshed = false;
+  flyby.lastDist = bd; flyby.lastId = best.id;
+}
+
+function whoosh(level) {
+  const t = ctx.currentTime;
+  const n = Math.floor(ctx.sampleRate * 1.2);
+  const b = ctx.createBuffer(1, n, ctx.sampleRate);
+  const d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  const src = ctx.createBufferSource(); src.buffer = b;
+  const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.2;
+  f.frequency.setValueAtTime(1800, t); f.frequency.exponentialRampToValueAtTime(300, t + 1.1);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.7 * level, t + 0.08); g.gain.exponentialRampToValueAtTime(0.001, t + 1.15);
+  src.connect(f).connect(g).connect(master);
+  src.start(t);
+}

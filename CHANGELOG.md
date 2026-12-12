@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+- The guns are recordings of the Mustang's six .50s: every burst sounds a little different, a long
+  burst runs on seamlessly, and they stop when you let go.
+- Enemy fighters and light flak are heard as distant, muffled gunfire from where they are.
+- Flybys: enemy aircraft can be heard as they come and go: their engines rise in pitch as they
+  close and drop as they pass (the Doppler effect), panned to their side, with a rush of air when
+  one goes by close. Bombers drone deeper.
+
 ## 0.4.2
 - The engine is now all recordings of a P-51: idle, taxi, cruise, climb and full power, blending
   from one to the next as you move the throttle. Cruise sounds different from the cockpit and
