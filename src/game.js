@@ -350,7 +350,14 @@ export class Game {
       this.plane.root.localToWorld(_v.set(0, 0.3, -3));
       this.effects.smoke(_v, null, 1.5, 3, this.engineFire ? 0.1 : 0.4, 0.5);
     }
-    if (s.alive && this.engineFire && Math.random() < dt * 40) { this.plane.root.localToWorld(_v.set(0, 0.2, -2.8)); this.effects.fire(_v, null, 1.5, 0.3); }
+    if (s.alive && this.engineFire) {
+      // flames licking back from the cowling: solid puffs streaming off the aircraft
+      for (let k = 0; k < 2; k++) {
+        if (Math.random() > dt * 35) continue;
+        this.plane.root.localToWorld(_v.set((Math.random() - 0.5) * 0.9, 0.1 + Math.random() * 0.4, -3.2 + Math.random() * 1.2));
+        this.effects.fire(_v, _w.copy(s.vel).multiplyScalar(0.94), 1.6 + Math.random() * 0.8, 0.25, 0.05);
+      }
+    }
 
     // gunsight lead on the enemy nearest the nose
     this.computeLead();

@@ -370,13 +370,13 @@ export function sfxEnemyGuns(d, pan = 0) {
   if (t < enemyGunT) return;
   const dur = 0.18 + Math.random() * 0.22;
   enemyGunT = t + dur * 0.8;
-  const g0 = 0.7 * Math.min(1, 90 / Math.max(30, d));
+  const g0 = 1.15 * Math.min(1, 160 / Math.max(40, d));
   if (g0 < 0.02) return;
   const buf = guns[Math.floor(Math.random() * guns.length)];
   const src = ctx.createBufferSource();
   src.buffer = buf;
   src.playbackRate.value = 0.82 + Math.random() * 0.1; // a different gun, a slower, deeper note
-  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = Math.max(500, 6000 - d * 6);
+  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = Math.max(900, 8000 - d * 5);
   const g = ctx.createGain();
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(g0, t + 0.01);
   g.gain.setValueAtTime(g0, t + dur - 0.04); g.gain.linearRampToValueAtTime(0, t + dur);
