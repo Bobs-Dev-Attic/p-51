@@ -15,6 +15,8 @@ are synthesized.
   up, as with a real stick (swap it in Options). Or choose **Tilt the phone** in Options.
 - **Throttle**: the lever on the right edge. **Rudder**: the pedals at the bottom.
 - **FIRE**: six .50-calibre Brownings converging 300 yards ahead, 1,880 rounds.
+- **BOMB** and **RKT**: two 500 lb bombs (one per tap) and six HVAR rockets (a pair per tap), if
+  the loadout on the menu carries them. Pippers on the ground show where they'd land.
 - **GEAR**, **FLAPS** (up, take-off, full), **VIEW** (chase, cockpit, far chase), **GAUGES** (altimeter, horizon, compass, fuel over the view). Drag the right of
   the screen to look around.
 - Keyboard in a browser: arrows or WASD, Shift/Ctrl throttle, Q/E rudder, Space fire, G gear,
@@ -102,6 +104,7 @@ signed with the upload key in `ANDROID_UPLOAD_KEYSTORE_B64`, `ANDROID_UPLOAD_KEY
 | `src/enemies.js` | Enemy fighters and bombers, and their AI |
 | `src/ground.js` | Vehicles, heavy flak (88 mm) and light flak (quad 20 mm) |
 | `src/weapons.js` | Rounds, tracers, hit tests, lead computation |
+| `src/ordnance.js` | Bombs and rockets: loadouts, models on the wings, flight, impact prediction (unit-tested) |
 | `src/effects.js` | Low-poly smoke and fire, glows, explosions, flak bursts, debris, aircraft breaking apart |
 | `src/scenery.js` | Villages, farms, trees; buildings and trees taking damage |
 | `src/scars.js` | Bullet pocks, burn marks and craters on the ground |

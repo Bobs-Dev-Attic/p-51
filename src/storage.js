@@ -14,6 +14,7 @@ export const DEFAULTS = {
   volume: 0.8,
   haptics: true,
   livery: 'silver',
+  loadout: 'auto', // bombs and rockets: see LOADOUTS in ordnance.js
   autoUpdate: true, // download new builds in the background and offer to install
   leadSight: true,
 };

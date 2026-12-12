@@ -65,6 +65,13 @@ export class Hud {
       $('vs').textContent = `${vs >= 0 ? '▲' : '▼'} ${Math.abs(Math.round(metric ? vs : vs / 10) * (metric ? 1 : 10))}`;
       $('gload').textContent = `${s.g.toFixed(1)} G`;
       $('ammo').textContent = g.ammo;
+      const nb = g.storesLeft('bombs'), nr = g.storesLeft('rockets');
+      const lb = g.loadout ? g.loadout.bombs : 0, lr = g.loadout ? g.loadout.rockets : 0;
+      $('ord').textContent = [lb ? `BOMBS ${nb}` : '', lr ? `RKT ${nr}` : ''].filter(Boolean).join(' · ');
+      $('bomb-btn').classList.toggle('hidden', !lb);
+      $('rkt-btn').classList.toggle('hidden', !lr);
+      $('bomb-btn').querySelector('small').textContent = nb;
+      $('rkt-btn').querySelector('small').textContent = nr;
       $('hp').style.width = `${Math.max(0, g.health)}%`;
       $('hp').className = g.health < 35 ? 'low' : '';
       $('gear-btn').classList.toggle('on', g.ctlGear > 0.5);
@@ -168,6 +175,25 @@ export class Hud {
         c.save(); c.translate(ex, ey); c.rotate(ang);
         c.beginPath(); c.moveTo(12, 0); c.lineTo(-4, -7); c.lineTo(-4, 7); c.closePath(); c.fill();
         c.restore();
+      }
+    }
+    // bomb and rocket pippers: where they'd land if released now
+    if (g.bombPip) {
+      const sp = project(g.bombPip, cam, w, h);
+      if (sp) {
+        c.strokeStyle = 'rgba(255,230,120,0.95)'; c.fillStyle = c.strokeStyle; c.lineWidth = 2;
+        c.beginPath(); c.arc(sp.x, sp.y, 12, 0, Math.PI * 2); c.stroke();
+        c.beginPath(); c.moveTo(sp.x - 18, sp.y); c.lineTo(sp.x - 6, sp.y); c.moveTo(sp.x + 6, sp.y); c.lineTo(sp.x + 18, sp.y); c.moveTo(sp.x, sp.y + 6); c.lineTo(sp.x, sp.y + 18); c.stroke();
+        c.font = 'bold 11px monospace'; c.fillText('BOMB', sp.x, sp.y - 17);
+      }
+    }
+    if (g.rocketPip) {
+      const sp = project(g.rocketPip, cam, w, h);
+      if (sp) {
+        c.strokeStyle = 'rgba(255,150,90,0.95)'; c.fillStyle = c.strokeStyle; c.lineWidth = 2;
+        c.beginPath(); c.moveTo(sp.x, sp.y - 10); c.lineTo(sp.x + 10, sp.y); c.lineTo(sp.x, sp.y + 10); c.lineTo(sp.x - 10, sp.y); c.closePath(); c.stroke();
+        c.beginPath(); c.arc(sp.x, sp.y, 2, 0, Math.PI * 2); c.fill();
+        c.font = 'bold 11px monospace'; c.fillText('RKT', sp.x, sp.y - 15);
       }
     }
     // waypoint marker (home, or the mission's goal)

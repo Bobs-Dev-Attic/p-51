@@ -26,7 +26,7 @@
     </div>
     <div id="top-right">
       <div class="score">SCORE <b id="score">0</b></div>
-      <div class="ammo">.50 CAL <b id="ammo">1880</b></div>
+      <div class="ammo"><span class="ord" id="ord"></span> .50 CAL <b id="ammo">1880</b></div>
       <div class="bar"><div id="hp"></div></div>
     </div>
     <div id="objective"></div>
@@ -47,6 +47,7 @@
     </div>
     <div id="throttle"><div id="throttle-track"><div id="throttle-thumb"></div></div><small>THR <b id="throttle-n">0</b></small></div>
     <button id="fire-btn">FIRE</button>
+    <div id="ord-btns"><button id="rkt-btn" class="hidden">RKT<small>6</small></button><button id="bomb-btn" class="hidden">BOMB<small>2</small></button></div>
     <div id="rudder"><button id="rud-l">◀ RUD</button><button id="rud-r">RUD ▶</button></div>
   </div>
 
@@ -60,6 +61,10 @@
         <div class="panel">
           <h3>PAINT SCHEME</h3>
           <div id="liveries"></div>
+        </div>
+        <div class="panel">
+          <h3>LOADOUT</h3>
+          <select id="loadout"></select>
         </div>
         <div class="row">
           <button id="options-btn" class="ghost">OPTIONS</button>

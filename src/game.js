@@ -13,6 +13,7 @@ import { Hud } from './hud.js';
 import { Gauges } from './gauges.js';
 import { Scars } from './scars.js';
 import { Soldiers } from './soldiers.js';
+import { Ordnance, mountStores, resolveLoadout, STORES, predictBomb, predictRocket } from './ordnance.js';
 import { WORLD, surfaceAt, fieldWeight, groundAt } from './terrain.js';
 import { settings, saveSettings, assists, recordScore } from './storage.js';
 import * as sfx from './audio.js';
@@ -32,6 +33,10 @@ export class Game {
     this.bullets = new Bullets(this.scene);
     this.scenery = world.scenery;
     this.scars = new Scars(this.scene, settings().quality);
+    this.ordnance = new Ordnance(this.scene);
+    this.stores = null;
+    this.bombPip = null; this.rocketPip = null;
+    this._bp = new THREE.Vector3(); this._rp = new THREE.Vector3();
     this.soldiers = new Soldiers(this.scene);
     this.effects.onScar = (p, kind, size) => { if (groundAt(p.x, p.z) > 0.5) this.scars.scorch(p, size); };
     this.prevPos = new THREE.Vector3();
@@ -77,6 +82,11 @@ export class Game {
     this.clear();
     this.missionKey = missionKey;
     this.M = MISSIONS[missionKey];
+    // bombs and rockets under the wings
+    if (this.stores) this.stores.group.removeFromParent();
+    this.loadout = resolveLoadout(S.loadout, missionKey);
+    this.stores = mountStores(this.plane.root, this.loadout);
+    this.updateStores();
     this.mission = {};
     this.assist = assists(S.assist);
     this.health = 100;
@@ -133,6 +143,7 @@ export class Game {
     for (const t of this.grounds) t.dispose(this.scene);
     this.enemies = []; this.grounds = []; this.flakQ = [];
     this.bullets.clear();
+    this.ordnance.clear();
     sfx.gunTrigger(false);
     this.effects.clearWreckage();
     this.soldiers.clear();
@@ -206,6 +217,8 @@ export class Game {
       if (ev === 'pause') { this.onPause && this.onPause(); continue; }
       if (this.paused || !this.running) continue;
       if (ev === 'view') this.view = (this.view + 1) % VIEWS.length;
+      if (ev === 'bomb') this.dropBomb();
+      if (ev === 'rocket') this.fireRockets();
       if (ev === 'gauges') {
         const on = !settings().gauges;
         saveSettings({ gauges: on });
@@ -330,6 +343,21 @@ export class Game {
         const d = p.distanceTo(s.pos);
         if (d < 9 && s.alive) this.takeDamage((9 - d) * 0.4, 'flak');
       });
+    // bombs and rockets in flight
+    this.ordnance.update(dt, {
+      effects: this.effects,
+      solid: this.scenery ? (a, b) => this.scenery.solid(a, b) : null,
+      targets: [
+        ...this.grounds.map((t) => ({ pos: t.center, r: t.r, alive: () => t.alive })),
+        ...this.enemies.map((e) => ({ pos: e.pos, r: e.r, alive: () => e.alive })),
+      ],
+      explode: (p, kind) => this.ordnanceBurst(p, kind),
+    });
+    // where a bomb or a rocket released now would land
+    const low = !s.onGround && s.alive && s.agl < 3000;
+    this.bombPip = low && this.storesLeft('bombs') ? predictBomb(s.pos, s.vel, this._bp) : null;
+    this.rocketPip = low && this.storesLeft('rockets') ? predictRocket(s.pos, s.vel, _w.set(0, 0, -1).applyQuaternion(s.q), this._rp) : null;
+
     // a building in the way
     if (s.alive && !s.onGround && this.scenery && s.agl < 30) {
       const hit = this.scenery.solid(this.prevPos, s.pos);
@@ -505,6 +533,53 @@ export class Game {
     const best = recordScore(this.missionKey, this.scoreN);
     this.result = { win, text, score: this.scoreN, kills: this.kills, best, mission: this.M.name, free: this.missionKey === 'free' };
     this.hud.message(win ? 'MISSION COMPLETE' : 'MISSION FAILED', delay, win ? 'good' : 'bad');
+  }
+
+  storesLeft(kind) { return this.stores ? this.stores[kind].filter((x) => x.mesh.visible).length : 0; }
+  /** The weight and drag of what's still hanging under the wings. */
+  updateStores() {
+    const b = this.storesLeft('bombs'), r = this.storesLeft('rockets');
+    this.state.stores = b * STORES.bomb.mass + r * STORES.rocket.mass;
+    this.state.storesDrag = b * STORES.bomb.drag + r * STORES.rocket.drag;
+  }
+  /** Drop the next bomb (they go alternately from each wing). */
+  dropBomb() {
+    const s = this.state;
+    if (!s.alive || s.onGround || !this.stores) return;
+    const b = this.stores.bombs.find((x) => x.mesh.visible);
+    if (!b) { this.hud.message('NO BOMBS LEFT', 1); return; }
+    this.ordnance.release('bomb', b, this.plane.root, s.vel);
+    this.updateStores();
+    sfx.sfxThud();
+    this.hud.message('BOMB AWAY', 1);
+  }
+  /** Fire the next pair of rockets, one from each wing. */
+  fireRockets() {
+    const s = this.state;
+    if (!s.alive || s.onGround || !this.stores) return;
+    const pair = this.stores.rockets.filter((x) => x.mesh.visible).slice(0, 2);
+    if (!pair.length) { this.hud.message('NO ROCKETS LEFT', 1); return; }
+    for (const r of pair) this.ordnance.release('rocket', r, this.plane.root, s.vel);
+    this.updateStores();
+    sfx.sfxRocket();
+    this.shake = Math.max(this.shake, 0.5);
+  }
+  /** A bomb or a rocket bursting at p. */
+  ordnanceBurst(p, kind) {
+    const S = STORES[kind];
+    const s = this.state;
+    const water = surfaceAt(p.x, p.z) <= 0.01 && p.y < 2;
+    if (water) this.effects.groundBlast(p, kind === 'bomb' ? 2 : 1); else this.effects.explosion(p, kind === 'bomb' ? 2.4 : 1.3);
+    this.blast(p, S.blast, S.power, true);
+    const d = p.distanceTo(s.pos);
+    sfx.sfxAt('boom', d, this.panOf(p), kind === 'bomb' ? 1.8 : 1.2);
+    // aircraft caught in it, ours included (drop from too low and you'll find out)
+    for (const e of this.enemies) if (e.alive && e.pos.distanceTo(p) < S.blast * 0.8 && e.damage(S.power * 0.5)) { this.kills++; this.addScore(e.T.score); }
+    if (s.alive && d < S.blast * 2.2) {
+      this.takeDamage((1 - d / (S.blast * 2.2)) * (kind === 'bomb' ? 70 : 35), 'blast');
+      this.shake = Math.max(this.shake, 1.5);
+    }
+    if (d < 1500) this.shake = Math.max(this.shake, (1 - d / 1500) * (kind === 'bomb' ? 1.2 : 0.6));
   }
 
   computeLead() {

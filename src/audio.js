@@ -270,6 +270,25 @@ export const sfxTick = () => play('tick', 0.4, 1.4);
 export const sfxMotor = () => play('motor', 0.25);
 export const sfxThud = () => play('thud', 0.8);
 
+/** A pair of rockets leaving their rails: a hard bang and the motors' roar tearing away. */
+export function sfxRocket() {
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  const n = Math.floor(ctx.sampleRate * 1.6);
+  const b = ctx.createBuffer(1, n, ctx.sampleRate);
+  const d = b.getChannelData(0);
+  let lp = 0;
+  for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; lp = lp * 0.7 + w * 0.3; d[i] = lp; }
+  const src = ctx.createBufferSource(); src.buffer = b;
+  const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.8;
+  f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(250, t + 1.5);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1.1, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + 1.55);
+  src.connect(f).connect(g).connect(master);
+  src.start(t);
+  play('thud', 0.7, 1.4);
+}
+
 /** A sound at a distance d (m): quieter and duller far off. */
 export function sfxAt(name, d, pan = 0, base = 1) {
   const g = base * Math.min(1, 120 / Math.max(30, d));

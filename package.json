@@ -1,6 +1,6 @@
 {
   "name": "p51-mustang",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "description": "Low-poly WWII P-51D Mustang flight simulator for Android (Capacitor) and the web.",
   "scripts": {
     "dev": "vite --host",
