@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { createState, placeOnGround, placeInAir, step, P51 } from './flight.js';
 import { buildP51 } from './plane.js';
-import { Effects } from './effects.js';
+import { Effects, fighterPieces } from './effects.js';
 import { Bullets, GUN, leadPoint } from './weapons.js';
 import { Enemy } from './enemies.js';
 import { GroundTarget } from './ground.js';
@@ -122,6 +122,7 @@ export class Game {
     for (const t of this.grounds) t.dispose(this.scene);
     this.enemies = []; this.grounds = []; this.flakQ = [];
     this.bullets.clear();
+    this.effects.clearWreckage();
   }
 
   spawnEnemy(type, pos, dir, skill) {
@@ -358,7 +359,12 @@ export class Game {
     if (ev === 'crash' || ev === 'water') {
       this.effects.groundBlast(s.pos.clone(), 1.8);
       sfx.sfxAt('boom', 20, 0, 1.5);
-      this.plane.root.visible = false;
+      // she comes apart: the pieces keep some of her speed, skidding and tumbling on
+      this.plane.root.position.copy(s.pos);
+      this.plane.root.quaternion.copy(s.q);
+      const v = s.vel.clone();
+      v.y = Math.abs(v.y) * 0.35;
+      this.effects.breakApart(this.plane.root, v, fighterPieces(), { violence: 1.1, burn: 0.8, life: 60 });
       this.buzz(400);
       this.view = 0;
       if (!this.ended) this.end(false, ev === 'water' ? 'You went into the sea.' : 'You crashed.', 3);
