@@ -1,5 +1,6 @@
-// Sound, all synthesized with WebAudio: the Merlin's exhaust note and the propeller (pitched by
-// the rpm, filtered by the throttle), the wind rising with airspeed, the six Brownings (one
+// Sound, with WebAudio. The engine is a recording of a P-51 idling (public/sfx/engine_idle.mp3),
+// looped and pitched up with the rpm, with a synthesized Merlin (exhaust note and propeller,
+// filtered by the throttle) rising over it as the power comes on. The rest is synthesized: the wind rising with airspeed, the six Brownings (one
 // pre-rendered round played per volley), the enemy's guns, hits on the airframe, explosions,
 // flak, the gear and flaps motors, the stall buffet.
 
@@ -78,7 +79,37 @@ export function initAudio() {
   master.connect(comp).connect(ctx.destination);
   makeBuffers();
   buildEngine();
+  loadEngineSample();
   buildWind();
+}
+
+// The recorded engine: rpm at which it plays at its own pitch.
+const IDLE_RPM = 1150;
+let rec = null; // { src, gain, filt }
+
+/** Load the idle recording and loop it; its seam is crossfaded so the loop doesn't tick. */
+async function loadEngineSample() {
+  try {
+    const res = await fetch('sfx/engine_idle.mp3');
+    if (!res.ok) return;
+    const buf = await ctx.decodeAudioData(await res.arrayBuffer());
+    const fade = Math.floor(buf.sampleRate * 0.12);
+    const n = buf.length - fade;
+    const loop = ctx.createBuffer(buf.numberOfChannels, n, buf.sampleRate);
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const a = buf.getChannelData(c), o = loop.getChannelData(c);
+      o.set(a.subarray(0, n));
+      // the loop's start blends in from the recording's tail, so the end runs on into it
+      for (let i = 0; i < fade; i++) { const k = i / fade; o[i] = a[i] * k + a[n + i] * (1 - k); }
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = loop; src.loop = true;
+    const filt = ctx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 6000;
+    const gain = ctx.createGain(); gain.gain.value = 0;
+    src.connect(filt).connect(gain).connect(master);
+    src.start();
+    rec = { src, gain, filt };
+  } catch { /* no recording: the synthesized engine carries on alone */ }
 }
 
 function buildEngine() {
@@ -146,8 +177,20 @@ export function updateAudio(s, cockpit, paused) {
   engine.filt.frequency.setTargetAtTime(250 + s.throttle * 1400 * (cockpit ? 0.7 : 1), t, k);
   engine.amOsc.frequency.setTargetAtTime(Math.max(5, (s.rpm * 0.479 / 60) * 4), t, k);
   engine.nf.frequency.setTargetAtTime(150 + s.rpm * 0.08, t, k);
-  engine.ng.gain.setTargetAtTime(on ? 0.15 + s.throttle * 0.25 : 0, t, k);
-  engine.out.gain.setTargetAtTime(on ? 0.16 + s.throttle * 0.22 : 0, t, 0.15);
+  if (rec) {
+    // the recording carries the engine: pitched with the rpm (gently: it's an idle recording),
+    // a little quieter as the synthesized roar takes over at high power
+    const rate = Math.max(0.5, Math.min(1.8, Math.pow(Math.max(1, s.rpm) / IDLE_RPM, 0.62)));
+    rec.src.playbackRate.setTargetAtTime(rate, t, 0.12);
+    rec.gain.gain.setTargetAtTime(on ? 0.55 - s.throttle * 0.15 : 0, t, on ? 0.15 : 0.4);
+    rec.filt.frequency.setTargetAtTime(cockpit ? 2600 : 6000, t, 0.2);
+    // the synthesized engine fades in with the throttle
+    engine.ng.gain.setTargetAtTime(on ? 0.05 + s.throttle * 0.25 : 0, t, k);
+    engine.out.gain.setTargetAtTime(on ? s.throttle * s.throttle * 0.3 : 0, t, 0.15);
+  } else {
+    engine.ng.gain.setTargetAtTime(on ? 0.15 + s.throttle * 0.25 : 0, t, k);
+    engine.out.gain.setTargetAtTime(on ? 0.16 + s.throttle * 0.22 : 0, t, 0.15);
+  }
   const v = s.ias || 0;
   wind.g.gain.setTargetAtTime(paused ? 0 : Math.min(0.5, (v / 200) ** 2 * 0.45) * (cockpit ? 0.8 : 1), t, 0.1);
   wind.f.frequency.setTargetAtTime(300 + v * 6, t, 0.1);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+- The engine now sounds like a real P-51: a recording of one idling, pitched up as the revs rise,
+  with the full-power roar coming in over it as you open the throttle. It's a little duller from
+  the cockpit.
+
 ## 0.4.0
 - The island is lived in: a dozen villages with houses, barns and churches, farms, hedgerows of
   broadleaf trees and bushes alongside the pine forests.
