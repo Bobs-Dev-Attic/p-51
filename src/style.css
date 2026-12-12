@@ -40,8 +40,7 @@ canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #banner.show { opacity: 1; }
 #banner.good { color: #ffd84a; }
 #banner.bad { color: #ff6a50; }
-#hud.cockpit #radar { left: auto; right: calc(170px + env(safe-area-inset-right)); bottom: 130px; width: 90px; height: 90px; transform: none; }
-#hud.cockpit #rudder { bottom: 12px; }
+#hud.cockpit #radar { left: auto; right: calc(200px + env(safe-area-inset-right)); bottom: 26px; width: 90px; height: 90px; transform: none; }
 #gauges { position: absolute; left: calc(10px + env(safe-area-inset-left)); top: 92px; width: 150px; height: 150px; pointer-events: none; opacity: 0.92; }
 #radar { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: 110px; height: 110px; }
 
@@ -64,7 +63,8 @@ canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #throttle small { font: 11px monospace; margin-top: 4px; text-shadow: 0 1px 2px #000; }
 #fire-btn { position: absolute; right: calc(90px + env(safe-area-inset-right)); bottom: 26px; width: 96px; height: 96px; border-radius: 50% !important; background: #a0201855 !important; border: 2px solid #ff8a6a !important; font-size: 16px !important; }
 #fire-btn.down { background: #e0402a99 !important; }
-#rudder { position: absolute; left: 50%; bottom: 130px; transform: translateX(-50%); display: flex; gap: 70px; opacity: 0.85; }
+#rudder { position: absolute; right: calc(86px + env(safe-area-inset-right)); bottom: 132px; display: flex; gap: 8px; opacity: 0.9; }
+#rudder button { min-width: 58px !important; padding: 10px 8px !important; }
 
 .screen { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 18px calc(20px + env(safe-area-inset-right)) 18px calc(20px + env(safe-area-inset-left)); background: linear-gradient(90deg, #0d1622dd, #0d162299 60%, #0d162233); overflow-y: auto; }
 #menu { align-items: stretch; justify-content: flex-start; }

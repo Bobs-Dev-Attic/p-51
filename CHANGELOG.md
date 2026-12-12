@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+- Crashes break the aircraft apart: the propeller, engine, cockpit, wings and tail scatter,
+  tumble, bounce, burn and smoke, and come to rest as wreckage (or sink, in the sea).
+- Enemy aircraft break up too: a third of them are blown apart in the air, the rest go down
+  burning and come apart where they hit.
+- Smoke and fire are now solid low-poly puffs shaded with gradients: fire runs from white-hot
+  through orange and red to sooty smoke, and smoke is lit lighter on top and darker beneath.
+  Smoke you fly through dissolves instead of blocking the view.
+- The rudder buttons are above the FIRE button.
+
 ## 0.2.0
 - Floating gauges: an altimeter, an artificial horizon, a compass bubble and a fuel gauge over the
   view. Show or hide them with the GAUGES button (I on a keyboard) or in Options.

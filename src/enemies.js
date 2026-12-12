@@ -7,6 +7,7 @@ import { loft, ring, station, wingPanel, mirrorX } from './geom.js';
 import { decalTexture } from './livery.js';
 import { surfaceAt } from './terrain.js';
 import { leadPoint } from './weapons.js';
+import { fighterPieces, bomberPieces } from './effects.js';
 
 const G = 9.81;
 
@@ -248,6 +249,14 @@ export class Enemy {
   }
   kill() {
     this.alive = false; this.falling = true; this.onFire = true; this.smoke = 1;
+    // a third of them come apart in the air; the rest go down burning and break up on the ground
+    this.breakup = Math.random() < (this.type === 'bomber' ? 0.25 : 0.35);
+  }
+  /** Break the aircraft into pieces (in the air, or where it hits). */
+  shatter(fx, violence) {
+    const classify = this.type === 'bomber' ? bomberPieces() : fighterPieces(5.4, 2.6, -2.6, -4.1);
+    fx.breakApart(this.mesh, this.vel, classify, { violence, burn: 0.6, life: 30 });
+    this.gone = true;
   }
 
   /**
@@ -294,13 +303,25 @@ export class Enemy {
     const fx = ctx.effects;
     if (this.smoke > 0.3 && Math.random() < dt * 40 * this.smoke) fx.smoke(this.pos, null, 2 + this.smoke * 3, 3 + this.smoke * 3, this.onFire ? 0.12 : 0.45, 0.55);
     if (this.onFire && Math.random() < dt * 50) fx.fire(this.pos, this.vel.clone().multiplyScalar(0.15), 2.2, 0.35);
+    // shot to pieces in the air
+    if (this.falling && this.breakup && !this.gone) {
+      this.breakupT = (this.breakupT || 0) + dt;
+      if (this.breakupT > 0.25) {
+        fx.explosion(this.pos, this.type === 'bomber' ? 1.3 : 0.9, this.vel);
+        this.shatter(fx, 1.2);
+        ctx.onCrash && ctx.onCrash(this);
+        return;
+      }
+    }
     // the ground
     const g = surfaceAt(this.pos.x, this.pos.z);
     if (this.pos.y < g + (this.falling ? 1 : 3)) {
       if (!this.falling) this.kill();
       this.pos.y = g + 1;
+      this.mesh.position.copy(this.pos);
       fx.groundBlast(this.pos, this.type === 'bomber' ? 2.5 : 1.6);
-      this.gone = true;
+      this.vel.y = Math.abs(this.vel.y) * 0.3; // the pieces skid and bounce on
+      this.shatter(fx, 0.9);
       ctx.onCrash && ctx.onCrash(this);
     }
     // guns
