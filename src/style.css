@@ -3,6 +3,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2a3a52; col
 canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 .hidden { display: none !important; }
 
+#ver-tag { position: fixed; left: calc(8px + env(safe-area-inset-left)); bottom: 4px; z-index: 70; font: 10px monospace; color: #ffffff88; text-shadow: 0 1px 2px #000; pointer-events: none; letter-spacing: 1px; }
+#rotate { display: none; position: fixed; inset: 0; z-index: 80; background: #2a3a52; color: #eef0e6; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font: bold 16px "Trebuchet MS", sans-serif; letter-spacing: 3px; text-align: center; }
+#rotate b { font-size: 54px; color: #f2c21a; }
+#rotate span { font-size: 11px; color: #b8c4d0; font-weight: normal; }
+@media (orientation: portrait) and (max-width: 900px) { #rotate { display: flex; } }
 #loading { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: #2a3a52; }
 #loading b { font: bold 30px/1 "Trebuchet MS", sans-serif; letter-spacing: 8px; color: #f2c21a; }
 #loading span { font-size: 12px; letter-spacing: 4px; color: #b8c4d0; }

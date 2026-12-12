@@ -200,8 +200,18 @@ if (native) {
   });
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); suspendAudio(); } else resumeAudio(); });
-// the first touch anywhere unlocks the sound
-window.addEventListener('pointerdown', () => initAudio(), { once: true });
+// the first touch anywhere unlocks the sound and, in a browser, goes full screen locked to
+// landscape (the Android app is locked to landscape by its manifest)
+window.addEventListener('pointerdown', () => {
+  initAudio();
+  if (!native) lockLandscape();
+}, { once: true });
+async function lockLandscape() {
+  try {
+    if (document.documentElement.requestFullscreen && !document.fullscreenElement && matchMedia('(pointer: coarse)').matches) await document.documentElement.requestFullscreen();
+    if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
+  } catch { /* not allowed here (desktop, iOS): the rotate screen asks instead */ }
+}
 
 // --- updates -------------------------------------------------------------------------------
 // The sideloaded Android build checks GitHub for a newer build on every launch and whenever it
@@ -212,7 +222,11 @@ window.addEventListener('pointerdown', () => initAudio(), { once: true });
 const upd = { busy: false, rel: null, downloaded: false, keyChanged: false };
 let myBuild = 0;
 const verText = (v, b) => `v${v || '?'} · build ${b}`;
-function showVersion() { $('version').textContent = verText(appVersion, myBuild || 'dev'); }
+function showVersion() {
+  const t = verText(appVersion, myBuild || 'dev');
+  $('version').textContent = t;
+  $('ver-tag').textContent = t;
+}
 function updMsg(t, isNew = false) { $('update-msg').textContent = t; $('update-msg').classList.toggle('new', isNew); }
 
 async function checkUpdates(manual) {
