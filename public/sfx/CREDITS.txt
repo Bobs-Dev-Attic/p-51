@@ -1,5 +1,5 @@
-Sound recordings used by the game, all supplied by the project owner (8.1 s loops, 32 kHz stereo).
-They are looped and crossfaded by the engine's power setting in src/audio.js.
+Sound recordings used by the game, all supplied by the project owner (32 kHz stereo). The engine
+loops (8.1 s) are crossfaded by the engine's power setting in src/audio.js.
 
 engine_idle.mp3             A P-51 Mustang's engine idling.
 engine_taxi.mp3             Taxiing, low rpm.
@@ -8,3 +8,8 @@ engine_cruise_external.mp3  Cruise power heard from outside (the chase views).
 engine_climb.mp3            Climb, high power.
 engine_wep.mp3              Full power, war emergency power.
 engine_sputter.mp3          A damaged engine sputtering (damage, fuel starvation, the engine dying).
+
+gun_01.mp3 … gun_17.mp3   The P-51's six .50-calibre machine guns in sustained fire, 5.2 s each, at
+                            differing rates. Each burst plays one; the enemy's fire is short, muffled
+                            snatches of them. The external cruise loop doubles as passing enemy
+                            aircraft (Doppler-shifted).

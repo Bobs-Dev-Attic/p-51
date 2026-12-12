@@ -5,9 +5,10 @@ island of farmland, forest and mountains, against enemy fighters, bomber formati
 
 Built with **Three.js** and **Vite**, packaged for Android with **Capacitor**, on the same setup as
 [MachineGunner](https://github.com/Bobs-Dev-Attic/MachineGunner). No image files: the aircraft, the
-island and the textures are built from code. The engine is recordings of a P-51 at each
-power setting (`public/sfx/`, see `CREDITS.txt`), blended by the throttle; the other sounds are
-synthesized.
+island and the textures are built from code. The engine and the guns are recordings of
+a P-51 (`public/sfx/`, see `CREDITS.txt`): the engine blended by the throttle, the guns a
+different recording each burst, enemy aircraft passing with a Doppler shift; the other sounds
+are synthesized.
 
 ## Flying
 - **Stick**: drag on the left half of the screen (a fixed stick, or one that floats to your thumb: Options). Left and right roll; drag down to pull the nose
