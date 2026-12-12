@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.0
+- The island is lived in: a dozen villages with houses, barns and churches, farms, hedgerows of
+  broadleaf trees and bushes alongside the pine forests.
+- The enemy holds the east of the island. Its villages are defended in every mission (except
+  landing practice):
+  - light flak: quadruple 20 mm guns that hose streams of tracer at low aircraft, the rounds
+    bursting in small grey puffs;
+  - heavy flak: 88s firing salvos of shells that burst in black clouds of differing size, some
+    close, some wild; their crews are sharper on the ground-attack mission;
+  - soldiers, who stroll about until you come in low, then scatter for cover and throw themselves
+    flat, or kneel and fire at you. Strafed or caught in a blast they're wounded (and crawl) or
+    killed.
+- Everything can be damaged: gunfire chips at buildings until they collapse into burning rubble;
+  explosions flatten and scorch trees, wreck buildings and throw soldiers; rounds pock the ground,
+  and blasts leave craters and burn marks. You can also fly into a building.
+- Crashes throw out far more debris: panels, ribs and pieces of engine that bounce, smoke and stay
+  on the ground, and burning wreckage leaves burn marks where it lands.
+- Things on the ground now sit exactly on the ground you see, instead of floating or sinking.
+
 ## 0.3.0
 - Crashes break the aircraft apart: the propeller, engine, cockpit, wings and tail scatter,
   tumble, bounce, burn and smoke, and come to rest as wreckage (or sink, in the sea).

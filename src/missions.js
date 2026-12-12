@@ -9,7 +9,7 @@ export const MISSIONS = {
   free: {
     name: 'FREE FLIGHT',
     brief: 'Take off from the field and fly the island as you like. Land back on the runway, or anywhere flat, gear down.',
-    start: 'ground',
+    start: 'ground', flak: 0.6,
     setup(g) { g.objective('Free flight · take off: full throttle, flaps, ease back at 100 mph'); },
     update(g) {
       if (g.events.landed && g.state.groundSpeed < 2) { g.events.landed = false; g.hud.message('NICE LANDING', 3, 'good'); g.addScore(100); }
@@ -19,7 +19,7 @@ export const MISSIONS = {
   dogfight: {
     name: 'DOGFIGHT',
     brief: 'Enemy fighters are over the island. Wave after wave: how many can you shoot down?',
-    start: 'air', alt: 2200,
+    start: 'air', alt: 2200, flak: 0.7,
     setup(g) { g.mission.wave = 0; g.mission.timer = 2; },
     update(g, dt) {
       const m = g.mission;
@@ -47,7 +47,7 @@ export const MISSIONS = {
   intercept: {
     name: 'BOMBER INTERCEPT',
     brief: 'A formation of bombers with fighter escort is heading for our airfield. Stop them before they reach it.',
-    start: 'air', alt: 1600, toward: [9500, -9500],
+    start: 'air', alt: 1600, toward: [9500, -9500], flak: 0.8,
     setup(g) {
       const m = g.mission;
       const origin = V(9500, 1900, -9500);
@@ -78,7 +78,7 @@ export const MISSIONS = {
   strafe: {
     name: 'GROUND ATTACK',
     brief: 'An enemy convoy is moving along the coast road, covered by flak. Destroy at least six vehicles.',
-    start: 'air', alt: 900, toward: [4300, 4000],
+    start: 'air', alt: 900, toward: [4300, 4000], flak: 1.15,
     setup(g) {
       const m = g.mission;
       m.goal = 6;
@@ -88,14 +88,17 @@ export const MISSIONS = {
         const kind = i % 3 === 1 ? 'halftrack' : 'truck';
         const x = x0 + i * 22, z = z0 + i * 22;
         if (heightAt(x, z) < 2) continue;
-        g.spawnGround(kind, x, z, hdg);
+        g.spawnGround(kind, x, z, hdg).convoy = true;
       }
+      // the escort: heavy flak further out, light flak close in, infantry riding along
       for (const [dx, dz] of [[-350, 150], [300, -250], [500, 450], [-150, -500]]) g.spawnGround('flak', x0 + dx, z0 + dz, 0);
+      for (const [dx, dz] of [[-60, 90], [120, -40], [200, 240]]) g.spawnGround('aagun', x0 + dx, z0 + dz, 0);
+      g.soldiers.squad(x0 + 90, z0 + 90, 16, 70);
       g.waypoint = V(x0, heightAt(x0, z0) + 5, z0); g.waypointName = 'CONVOY';
     },
     update(g) {
       const m = g.mission;
-      const vehicles = g.grounds.filter((t) => t.kind !== 'flak');
+      const vehicles = g.grounds.filter((t) => t.convoy);
       const dead = vehicles.filter((t) => !t.alive).length;
       g.objective(`Convoy vehicles destroyed ${dead} of ${m.goal}`);
       const alive = vehicles.filter((t) => t.alive);

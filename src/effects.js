@@ -310,16 +310,24 @@ export class Effects {
     this.puffs = new PuffPool(Math.round(2200 * k));
     this.glows = new GlowPool(Math.round(900 * k));
     scene.add(this.puffs.mesh, this.glows.points);
-    // small anonymous chunks for explosions
+    // fragments: torn panels and bits of structure, bright aluminium or dark, flung out by
+    // explosions and crashes; they bounce, settle and stay a while
     this.chunks = [];
-    const dm = new THREE.MeshStandardMaterial({ color: 0x4a4a48, roughness: 0.6, metalness: 0.5 });
-    const dg = new THREE.BoxGeometry(0.7, 0.1, 0.45);
-    for (let i = 0; i < 40; i++) {
-      const m = new THREE.Mesh(dg, dm);
+    const mats = [
+      new THREE.MeshStandardMaterial({ color: 0xa9afb4, roughness: 0.35, metalness: 0.8 }),
+      new THREE.MeshStandardMaterial({ color: 0x3a3a36, roughness: 0.7, metalness: 0.3 }),
+      new THREE.MeshStandardMaterial({ color: 0x55593f, roughness: 0.7, metalness: 0.2 }),
+    ];
+    const geos = [new THREE.BoxGeometry(0.9, 0.06, 0.55), new THREE.BoxGeometry(0.35, 0.3, 1.1), new THREE.TetrahedronGeometry(0.45), new THREE.BoxGeometry(1.4, 0.05, 0.3)];
+    const N = Math.round(160 * k);
+    for (let i = 0; i < N; i++) {
+      const m = new THREE.Mesh(geos[i % geos.length], mats[i % 5 < 3 ? 0 : i % 5 === 3 ? 1 : 2]);
       m.visible = false;
       scene.add(m);
-      this.chunks.push({ mesh: m, v: new THREE.Vector3(), spin: new THREE.Vector3(), life: 0, smoke: false });
+      this.chunks.push({ mesh: m, v: new THREE.Vector3(), spin: new THREE.Vector3(), life: 0, smoke: 0, rest: false });
     }
+    /** Called with (point, kind, size) when something burns or blasts the ground: 'scorch'. */
+    this.onScar = null;
     this.ci = 0;
     this.wreck = []; // pieces of broken-up aircraft
   }
@@ -374,20 +382,27 @@ export class Effects {
       d.mesh.position.copy(p);
       d.v.set(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).normalize().multiplyScalar(15 + Math.random() * 30);
       if (vel) d.v.addScaledVector(vel, 0.6);
-      d.spin.set(Math.random() * 10, Math.random() * 10, Math.random() * 10);
-      d.life = 6; d.smoke = Math.random() < 0.6;
+      d.spin.set(Math.random() * 12, Math.random() * 12, Math.random() * 12);
+      d.life = 40 + Math.random() * 20; d.smoke = Math.random() < 0.5 ? 2 + Math.random() * 5 : 0; d.rest = false;
       d.mesh.visible = true;
-      d.mesh.scale.setScalar(0.6 + Math.random());
+      d.mesh.scale.setScalar(0.5 + Math.random() * 1.1);
     }
   }
-  /** Flak: a black burst with a flash at its heart. */
-  flak(p) {
-    this.flash(p, 9, 0.08);
-    this.puffs.spawn(p, null, 3, 4, 0.35, 'fire', 1, 0, 2);
-    for (let i = 0; i < 7; i++) {
-      _v.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(12);
-      this.puffs.spawn(p, _v, 5 + Math.random() * 3, 2.5, 5 + Math.random() * 3, 'smoke', 0.3, 0.2, 1.5);
+  /** Heavy flak: a black burst with a flash at its heart; size scales it (0.7 to 1.5). */
+  flak(p, size = 1) {
+    this.flash(p, 9 * size, 0.09);
+    this.puffs.spawn(p, null, 3 * size, 4 * size, 0.35, 'fire', 1, 0, 2);
+    for (let i = 0; i < 4 + 4 * size; i++) {
+      _v.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(12 * size);
+      this.puffs.spawn(p, _v, (5 + Math.random() * 3) * size, 2.5 * size, 5 + Math.random() * 3, 'smoke', 0.22 + Math.random() * 0.1, 0.2, 1.5);
     }
+    // a few hot fragments streaking out
+    for (let i = 0; i < 6; i++) { _v.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(60); this.glows.spawn(p, _v, 0.6, 0.3, 1, 0.7, 0.3); }
+  }
+  /** Light flak: a small grey puff where a 20 mm round's fuse runs out. */
+  flakLight(p) {
+    this.flash(p, 2.5, 0.05);
+    this.puffs.spawn(p, null, 2.2, 1.5, 2.5 + Math.random() * 1.5, 'smoke', 0.55 + Math.random() * 0.15, 0.1, 2);
   }
   /** A splash or a fireball where a wreck hits. */
   groundBlast(p, size = 1.5) {
@@ -425,11 +440,13 @@ export class Effects {
       const w = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(6 * violence);
       const heavy = part.name === 'nose' || part.name === 'body';
       this.wreck.push({
-        group: g, v, w, r: part.radius, life, rest: false, bounces: 0,
+        group: g, v, w, r: part.radius, life, rest: false, bounces: 0, scarred: false,
         burn: heavy || Math.random() < burn ? 6 + Math.random() * 14 : 0,
         smoke: 10 + Math.random() * 20, drag: heavy ? 0.05 : 0.35,
       });
     }
+    // and a shower of fragments: panels, ribs, bits of engine
+    this.throwChunks(pos, Math.round(22 * violence), vel.clone().multiplyScalar(0.7));
     root.visible = false;
   }
   removePiece(pc) {
@@ -445,13 +462,22 @@ export class Effects {
     for (const d of this.chunks) {
       if (d.life <= 0) continue;
       d.life -= dt;
+      if (d.life <= 0) { d.mesh.visible = false; continue; }
+      if (d.smoke > 0) { d.smoke -= dt; if (Math.random() < dt * 12) this.smoke(d.mesh.position, null, 1, 1.8, 0.15); }
+      if (d.rest) continue;
       d.v.y -= 9.81 * dt;
-      d.v.multiplyScalar(1 - 0.3 * dt);
+      d.v.multiplyScalar(1 - 0.35 * dt);
       d.mesh.position.addScaledVector(d.v, dt);
-      d.mesh.rotation.x += d.spin.x * dt; d.mesh.rotation.y += d.spin.y * dt;
-      if (d.smoke && Math.random() < dt * 14) this.smoke(d.mesh.position, null, 1.2, 1.8, 0.15);
+      d.mesh.rotation.x += d.spin.x * dt; d.mesh.rotation.y += d.spin.y * dt; d.mesh.rotation.z += d.spin.z * dt;
       const g = surfaceAt(d.mesh.position.x, d.mesh.position.z);
-      if (d.mesh.position.y < g || d.life <= 0) { d.life = 0; d.mesh.visible = false; if (d.mesh.position.y < g + 1) this.impact(_p.copy(d.mesh.position).setY(g + 0.5)); }
+      if (d.mesh.position.y < g + 0.1) {
+        if (g <= 0.01) { d.life = 0; d.mesh.visible = false; this.impact(_p.copy(d.mesh.position).setY(0.2)); continue; }
+        d.mesh.position.y = g + 0.1;
+        if (d.v.y < -5) this.impact(_p.copy(d.mesh.position).setY(g + 0.3));
+        // bounce and skid, then lie flat
+        d.v.y = -d.v.y * 0.3; d.v.x *= 0.5; d.v.z *= 0.5; d.spin.multiplyScalar(0.5);
+        if (d.v.length() < 1.5) { d.rest = true; d.mesh.rotation.x = (Math.random() - 0.5) * 0.3; d.mesh.rotation.z = (Math.random() - 0.5) * 0.3; }
+      }
     }
     for (let i = this.wreck.length - 1; i >= 0; i--) {
       const pc = this.wreck[i];
@@ -489,7 +515,8 @@ export class Effects {
           // a hard hit: dirt and a burst of fire if it is burning, then a bounce
           for (let k = 0; k < 3; k++) this.impact(_p.copy(g.position).setY(ground + 0.5));
           if (pc.burn > 0 && pc.bounces === 0) this.explosion(g.position, 0.5);
-          this.throwChunks(g.position, 1, null);
+          this.throwChunks(g.position, 2, pc.v);
+          if (this.onScar) this.onScar(g.position, 'scorch', 2 + pc.r);
         }
         pc.bounces++;
         pc.v.y = hard * 0.32;
@@ -497,6 +524,7 @@ export class Effects {
         pc.w.multiplyScalar(0.55);
         if (pc.v.length() < 2.5 || pc.bounces > 7) {
           pc.rest = true;
+          if (this.onScar && pc.burn > 0) this.onScar(g.position, 'scorch', 3 + pc.r * 1.5);
           pc.v.set(0, 0, 0);
           // settle flat-ish on the ground
           _e.setFromQuaternion(g.quaternion, 'YXZ');

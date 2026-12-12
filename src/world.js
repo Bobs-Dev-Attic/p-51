@@ -2,7 +2,7 @@
 // airfield, trees and cumulus clouds. The sky is also rendered into an environment map, so the
 // bare metal of the Mustang reflects the sky above and the ground below.
 import * as THREE from 'three';
-import { WORLD, heightAt, forestAt, fieldWeight, fbm, valueNoise } from './terrain.js';
+import { WORLD, heightAt, forestAt, fieldWeight, fbm, valueNoise, setTerrainGrid } from './terrain.js';
 
 export const SKY = {
   zenith: new THREE.Color('#3f6fb0'),
@@ -44,7 +44,6 @@ export function createWorld(renderer, quality = 'medium', { terrain = true } = {
     group.add(makeTerrain(Q));
     group.add(makeSea());
     group.add(makeAirfield(envMap));
-    group.add(makeTrees(Q));
   }
   const clouds = makeClouds(Q);
   group.add(clouds);
@@ -148,7 +147,12 @@ function makeTerrain(Q) {
   const g = new THREE.PlaneGeometry(size, size, Q.seg, Q.seg);
   g.rotateX(-Math.PI / 2);
   const pos = g.attributes.position;
-  for (let i = 0; i < pos.count; i++) pos.setY(i, heightAt(pos.getX(i), pos.getZ(i)));
+  // vertex heights from the shared grid, so groundAt() matches this mesh exactly
+  const G = setTerrainGrid(Q.seg);
+  for (let i = 0; i < pos.count; i++) {
+    const ix = Math.round((pos.getX(i) + G.half) / G.step), iz = Math.round((pos.getZ(i) + G.half) / G.step);
+    pos.setY(i, G.h[iz * G.n + ix]);
+  }
   g.computeVertexNormals();
   // The colour map, painted per texel.
   const T = Q.tex;
@@ -309,46 +313,8 @@ function makeAirfield(envMap) {
   return grp;
 }
 
-// --- trees --------------------------------------------------------------------------------
-
-function makeTrees(Q) {
-  const cone = new THREE.ConeGeometry(4, 13, 6);
-  cone.translate(0, 9, 0);
-  const trunk = new THREE.CylinderGeometry(0.5, 0.6, 3, 5);
-  trunk.translate(0, 1.5, 0);
-  const geom = mergeColored([[cone, [0.3, 0.42, 0.2]], [trunk, [0.36, 0.27, 0.17]]]);
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
-  const mesh = new THREE.InstancedMesh(geom, mat, Q.trees);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
-  const col = new THREE.Color();
-  let n = 0, tries = 0;
-  let seed = 12345;
-  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  while (n < Q.trees && tries < Q.trees * 30) {
-    tries++;
-    // bias towards the middle of the island, where the flying is
-    const r = Math.sqrt(rnd()) * 11000, a = rnd() * Math.PI * 2;
-    const x = Math.cos(a) * r, z = Math.sin(a) * r;
-    const f = forestAt(x, z);
-    const hedge = fieldWeight(x, z) < 0.02 && rnd() < 0.04 && heightAt(x, z) > 6;
-    if (f < 0.3 && !hedge) continue;
-    if (rnd() > f && !hedge) continue;
-    const sc = 0.7 + rnd() * 0.8;
-    p.set(x, heightAt(x, z) - 0.5, z);
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6.28);
-    s.set(sc, sc * (0.8 + rnd() * 0.5), sc);
-    m.compose(p, q, s);
-    mesh.setMatrixAt(n, m);
-    col.setRGB(0.75 + rnd() * 0.5, 0.8 + rnd() * 0.4, 0.75 + rnd() * 0.3);
-    mesh.setColorAt(n, col);
-    n++;
-  }
-  mesh.count = n;
-  mesh.frustumCulled = false;
-  return mesh;
-}
-
-function mergeColored(parts) {
+/** Merge [geometry, [r, g, b]] parts into one flat-shaded geometry with vertex colours. */
+export function mergeColored(parts) {
   const pos = [], nrm = [], col = [];
   for (const [g, c] of parts) {
     const gg = g.index ? g.toNonIndexed() : g;
