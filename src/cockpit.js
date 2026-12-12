@@ -215,7 +215,8 @@ function label(c, x, y, r, t) {
 
 const A0 = Math.PI * 0.75, SWEEP = Math.PI * 1.5;
 
-function gauge(c, x, y, r, kind, s) {
+/** Draw one instrument dial of `kind` for flight state s, centred at (x, y), radius r. */
+export function gauge(c, x, y, r, kind, s) {
   face(c, x, y, r);
   const val = (v, max) => A0 + SWEEP * Math.max(0, Math.min(1, v / max));
   switch (kind) {
@@ -316,9 +317,9 @@ function gauge(c, x, y, r, kind, s) {
       break;
     }
     case 'fuel': {
-      ticks(c, x, y, r, A0, A0 + SWEEP, 9, 3, ['0', '30', '60', '90']);
+      ticks(c, x, y, r, A0, A0 + SWEEP, 9, 3, ['0', '90', '180', '270']);
       label(c, x, y, r, 'FUEL GAL');
-      needle(c, x, y, r, val(s.fuel ?? 70, 92));
+      needle(c, x, y, r, val(s.fuel ?? 0, 270));
       break;
     }
     case 'suction': {

@@ -1,4 +1,5 @@
-// Input: a floating virtual stick on the left (or tilting the phone), the throttle lever on
+// Input: a virtual stick on the left, fixed in place or floating to wherever the thumb lands
+// (or tilting the phone), the throttle lever on
 // the right edge, FIRE, the rudder pedals, gear, flaps and view buttons, free look by dragging
 // the right of the screen; and the keyboard in a browser.
 import { settings } from './storage.js';
@@ -18,9 +19,18 @@ export function createControls() {
   let stickId = null, sx = 0, sy = 0;
   zone.addEventListener('pointerdown', (e) => {
     if (stickId !== null) return;
-    stickId = e.pointerId; sx = e.clientX; sy = e.clientY;
+    stickId = e.pointerId;
     zone.setPointerCapture(e.pointerId);
-    base.style.left = `${sx}px`; base.style.top = `${sy}px`;
+    if (settings().stickMode === 'floating') {
+      // the stick centres itself under the thumb
+      const z = zone.getBoundingClientRect();
+      sx = e.clientX; sy = e.clientY;
+      base.style.left = `${sx - z.left}px`; base.style.top = `${sy - z.top}px`;
+    } else {
+      // fixed: the stick stays where it is drawn, and the thumb's offset from its centre is the input
+      const b = base.getBoundingClientRect();
+      sx = b.left + b.width / 2; sy = b.top + b.height / 2;
+    }
     base.classList.add('on');
     moveStick(e);
   });
@@ -29,14 +39,18 @@ export function createControls() {
     let dx = (e.clientX - sx) / R, dy = (e.clientY - sy) / R;
     const l = Math.hypot(dx, dy);
     if (l > 1) { dx /= l; dy /= l; }
-    st.stickX = dx; st.stickY = dy;
     knob.style.transform = `translate(${dx * R}px, ${dy * R}px)`;
+    // a small dead zone round the centre, so a resting thumb holds the stick still
+    const dz = 0.08, m = Math.min(1, l);
+    const k = m < dz ? 0 : (m - dz) / (1 - dz) / Math.max(m, 1e-6);
+    st.stickX = dx * k; st.stickY = dy * k;
   };
   const endStick = (e) => {
     if (e.pointerId !== stickId) return;
     stickId = null; st.stickX = 0; st.stickY = 0;
     knob.style.transform = 'translate(0,0)';
     base.classList.remove('on');
+    base.style.left = ''; base.style.top = ''; // back home (floating mode)
   };
   zone.addEventListener('pointermove', moveStick);
   zone.addEventListener('pointerup', endStick);
@@ -69,6 +83,7 @@ export function createControls() {
   hold('rud-l', () => { rudL = true; }, () => { rudL = false; });
   hold('rud-r', () => { rudR = true; }, () => { rudR = false; });
   tap('view-btn', 'view');
+  tap('gauges-btn', 'gauges');
   tap('gear-btn', 'gear');
   tap('flaps-btn', 'flaps');
   tap('pause-btn', 'pause');
@@ -101,7 +116,7 @@ export function createControls() {
   function calibrate() { st.tilt.cx = st.tilt.x; st.tilt.cy = st.tilt.y; }
 
   // Keyboard.
-  const KEYMAP = { v: 'view', c: 'view', g: 'gear', f: 'flaps', p: 'pause', escape: 'pause' };
+  const KEYMAP = { i: 'gauges', v: 'view', c: 'view', g: 'gear', f: 'flaps', p: 'pause', escape: 'pause' };
   window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
     if (KEYMAP[k] && !e.repeat) st.events.push(KEYMAP[k]);

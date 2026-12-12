@@ -4,6 +4,8 @@ const REC = 'p51.records.v1';
 
 export const DEFAULTS = {
   tilt: false, // steer by tilting the phone instead of the stick
+  stickMode: 'fixed', // 'fixed': the stick stays put; 'floating': it centres under the thumb
+  gauges: true, // the floating instrument cluster
   invert: false, // stick: drag down = nose up (as a real stick) unless inverted
   sensitivity: 1,
   assist: 'normal', // 'arcade' | 'normal' | 'sim'

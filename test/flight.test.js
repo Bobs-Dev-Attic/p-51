@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Vector3 } from 'three';
-import { createState, placeInAir, placeOnGround, step, airDensity, liftCoef, attitude } from '../src/flight.js';
+import { createState, placeInAir, placeOnGround, step, airDensity, liftCoef, attitude, fuelFlow } from '../src/flight.js';
 import { heightAt, WORLD, onRunway } from '../src/terrain.js';
 
 const neutral = (o = {}) => ({ pitch: 0, roll: 0, yaw: 0, throttle: 1, flaps: 0, gear: 0, brake: 0, ...o });
@@ -80,6 +80,19 @@ describe('flight', () => {
     expect(s.alive).toBe(true);
     expect(s.onGround).toBe(true);
     expect(s.groundSpeed).toBeLessThan(1);
+  });
+  it('burns fuel, and the engine stops when the tanks are dry', () => {
+    expect(fuelFlow(1)).toBeGreaterThan(fuelFlow(0.5));
+    const s = createState();
+    placeInAir(s, new Vector3(0, 3000, 0), 0, 140);
+    const f0 = s.fuel;
+    run(s, neutral({ throttle: 1 }), 60);
+    expect(f0 - s.fuel).toBeGreaterThan(2); // about 170 gal/h: 2.8 gal a minute
+    expect(f0 - s.fuel).toBeLessThan(4);
+    s.fuel = 0.01;
+    run(s, neutral({ throttle: 1 }), 5);
+    expect(s.fuel).toBe(0);
+    expect(s.thrust).toBe(0);
   });
   it('crashes into a hill', () => {
     const s = createState();

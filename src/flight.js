@@ -29,7 +29,13 @@ export const P51 = {
   gearHeight: 1.92, // m: the reference point's height above the ground, sitting on the wheels
   threePoint: 0.19, // rad: nose-up attitude sitting on the tail wheel
   maxG: 8,
+  fuel: 269, // US gallons in the wing and fuselage tanks (92 + 92 + 85)
 };
+
+/** Fuel flow (US gal/h) at a throttle setting: about 50 cruising, 170 at full power. */
+export function fuelFlow(throttle) {
+  return 22 + 148 * Math.pow(Math.max(0, Math.min(1, throttle)), 1.6);
+}
 
 const G = 9.81;
 
@@ -89,6 +95,7 @@ export function createState() {
     alpha: 0, beta: 0, ias: 0, tas: 0, mach: 0, g: 1, stall: 0, rpm: 0, thrust: 0,
     trimAlpha: 0.05, groundPitch: P51.threePoint, groundSpeed: 0, heading: 0,
     vs: 0, agl: 0,
+    fuel: P51.fuel, // US gallons
   };
 }
 
@@ -131,8 +138,11 @@ export function step(s, ctl, dt, assist = {}) {
 
   const h = s.pos.y;
   const rho = airDensity(h);
-  const power = enginePower(h) * s.engine * Math.max(0.02, s.throttle);
-  s.rpm = s.engine > 0 ? 1200 + 1800 * Math.min(1, s.throttle) : Math.max(0, s.rpm - dt * 600);
+  // the engine burns fuel while it runs, and stops when the tanks run dry
+  const running = s.engine > 0 && s.fuel > 0;
+  if (running) s.fuel = Math.max(0, s.fuel - (fuelFlow(s.throttle) / 3600) * dt);
+  const power = running ? enginePower(h) * s.engine * Math.max(0.02, s.throttle) : 0;
+  s.rpm = running ? 1200 + 1800 * Math.min(1, s.throttle) : Math.max(0, s.rpm - dt * 600);
 
   const ev = s.onGround ? groundStep(s, ctl, dt, rho, power) : airStep(s, ctl, dt, rho, power, assist);
 

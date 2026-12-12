@@ -74,6 +74,8 @@ export class Hud {
       const warn = [];
       if (s.stall > 0.4 && !s.onGround) warn.push('STALL');
       if (!s.onGround && s.agl < 120 && s.vs < -12 && s.alive) warn.push('PULL UP');
+      if (s.fuel <= 0 && s.alive) warn.push('OUT OF FUEL');
+      else if (s.fuel < 25 && s.alive) warn.push('LOW FUEL');
       if (s.engine <= 0 && s.alive) warn.push('ENGINE OUT');
       else if (s.engine < 0.6 && s.alive) warn.push('ENGINE DAMAGED');
       if (g.outOfBounds) warn.push('RETURN TO THE ISLAND');
