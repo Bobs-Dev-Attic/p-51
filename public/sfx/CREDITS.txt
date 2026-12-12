@@ -1,0 +1,4 @@
+Sound recordings used by the game
+
+engine_idle.mp3  A P-51 Mustang's engine idling (8.1 s loop, 32 kHz stereo), supplied by the
+                 project owner. Looped and pitched with the engine rpm (src/audio.js).

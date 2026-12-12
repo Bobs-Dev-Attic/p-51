@@ -15,5 +15,6 @@ README, "Automatic updates"). The APK must be signed with the key in the
 ## Constraints
 - Landscape only: `android:screenOrientation="sensorLandscape"` in
   `android/app/src/main/AndroidManifest.xml`; the browser build locks or asks to rotate.
-- No image or sound files: models, textures and sounds are made in code.
+- No image files: models and textures are made in code. Sounds are synthesized, except
+  recordings the user supplies, which go in `public/sfx/` (listed in `public/sfx/CREDITS.txt`).
 - Capacitor's CLI needs Node 24.
