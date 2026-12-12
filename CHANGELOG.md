@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.2
+- The engine is now all recordings of a P-51: idle, taxi, cruise, climb and full power, blending
+  from one to the next as you move the throttle. Cruise sounds different from the cockpit and
+  from outside.
+- A damaged engine sputters, more the worse the damage, and so does one about to run out of fuel
+  or dying.
+
 ## 0.4.1
 - The engine now sounds like a real P-51: a recording of one idling, pitched up as the revs rise,
   with the full-power roar coming in over it as you open the throttle. It's a little duller from
