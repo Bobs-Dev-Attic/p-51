@@ -6,6 +6,7 @@
 2. Add a section for that version at the top of `CHANGELOG.md`, written for players. CI makes it
    the release notes, and the game shows the version on screen.
 3. Run `npm run lint` and `npm test`, then commit and push. Every change gets its own commit.
+4. Open a pull request to `main` and merge it once its checks pass, so the update is published.
 
 Pushes to `main` publish a numbered GitHub release that installed copies update from (see
 README, "Automatic updates"). The APK must be signed with the key in the
