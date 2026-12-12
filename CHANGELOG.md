@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+- The guns are louder than the engine now: they're turned up, and the engine drops back while
+  you fire.
+
 ## 0.5.0
 - The guns are recordings of the Mustang's six .50s: every burst sounds a little different, a long
   burst runs on seamlessly, and they stop when you let go.
