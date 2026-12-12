@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2
+- Enemy gunfire is louder, carries further and stays sharper at a distance.
+- An engine fire is now solid polygon flames licking back from the cowling, instead of a scatter
+  of pixels. (Smoke and fire only dissolve now when the camera is right inside them.)
+- Explosion, flak and muzzle flashes are solid polygon bursts too.
+
 ## 0.5.1
 - The guns are louder than the engine now: they're turned up, and the engine drops back while
   you fire.

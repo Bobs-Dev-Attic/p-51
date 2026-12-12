@@ -77,6 +77,8 @@ const RAMPS = {
   smoke: [[0, 0.3, 0.3, 0.3], [1, 0.62, 0.62, 0.64]], // scaled by the puff's shade
   dust: [[0, 0.52, 0.44, 0.32], [1, 0.7, 0.64, 0.54]],
   water: [[0, 0.96, 0.98, 1], [1, 0.8, 0.86, 0.9]],
+  // a flash: white-hot, through yellow to orange, gone in a blink
+  flash: [[0, 1, 1, 0.9], [0.4, 1, 0.85, 0.4], [1, 1, 0.45, 0.1]],
 };
 const RAMP_IDS = Object.keys(RAMPS);
 
@@ -125,19 +127,20 @@ class PuffPool {
     return new THREE.ShaderMaterial({
       uniforms: { sunDir: { value: SKY.sunDir }, fogColor: { value: SKY.fog }, fogNear: { value: 3500 }, fogFar: { value: 26000 } },
       vertexShader: `attribute vec3 aColor; attribute float aGlow;
-        varying vec3 vC; varying vec3 vN; varying float vG; varying float vDepth; varying float vH;
+        varying vec3 vC; varying vec3 vN; varying float vG; varying float vDepth; varying float vH; varying float vR;
         void main(){
+          vR = length(instanceMatrix[0].xyz); // the puff's radius
           vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
           vN = normalize(mat3(modelMatrix * instanceMatrix) * normal);
           vC = aColor; vG = aGlow; vH = position.y;
           vec4 mv = viewMatrix * wp; vDepth = -mv.z;
           gl_Position = projectionMatrix * mv; }`,
       fragmentShader: `uniform vec3 sunDir, fogColor; uniform float fogNear, fogFar;
-        varying vec3 vC; varying vec3 vN; varying float vG; varying float vDepth; varying float vH;
+        varying vec3 vC; varying vec3 vN; varying float vG; varying float vDepth; varying float vH; varying float vR;
         void main(){
-          // dissolve (screen-door dither) as a puff nears the camera, so flying through smoke
-          // doesn't blank the view
-          float near = smoothstep(3.0, 16.0, vDepth);
+          // dissolve (screen-door dither) only when the camera is in or right against a puff, so
+          // flying through smoke doesn't blank the view; smaller puffs further off stay solid
+          float near = smoothstep(vR * 0.6, vR * 2.5 + 0.5, vDepth);
           float h = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
           if (near < 1.0 && h > near) discard;
           vec3 n = normalize(vN);
@@ -191,7 +194,8 @@ class PuffPool {
       const ramp = RAMPS[RAMP_IDS[this.ramp[i]]];
       rampAt(ramp, t, this.shade[i], _c);
       col[k] = _c[0]; col[k + 1] = _c[1]; col[k + 2] = _c[2];
-      this.glow[i] = RAMP_IDS[this.ramp[i]] === 'fire' ? Math.max(0, 1 - t * 1.8) : 0;
+      const rid = RAMP_IDS[this.ramp[i]];
+      this.glow[i] = rid === 'flash' ? 1 : rid === 'fire' ? Math.max(0, 1 - t * 1.8) : 0;
       _q.set(this.rot[i * 4], this.rot[i * 4 + 1], this.rot[i * 4 + 2], this.rot[i * 4 + 3]);
       _q2.setFromAxisAngle(_up, this.spin[i] * t * this.max[i]);
       _q.premultiply(_q2);
@@ -338,13 +342,15 @@ export class Effects {
     const shade = 0.25 + dark * 1.6 + Math.random() * 0.08;
     this.puffs.spawn(p, v, size, size * 0.9, life * (0.7 + Math.random() * 0.6), 'smoke', shade, 1.5, 0.6);
   }
-  fire(p, v, size = 2.5, life = 0.5) {
+  /** drag: how fast a flame loses its speed (low for flames streaming off a moving aircraft). */
+  fire(p, v, size = 2.5, life = 0.5, drag = 1.2) {
     _v.set((Math.random() - 0.5) * 2, 2 + Math.random() * 2, (Math.random() - 0.5) * 2);
     if (v) _v.add(v);
-    this.puffs.spawn(p, _v, size, size * 1.4, life * (0.8 + Math.random() * 0.8) + 0.25, 'fire', 1, 4, 1.2);
+    this.puffs.spawn(p, _v, size, size * 1.4, life * (0.8 + Math.random() * 0.8) + 0.25, 'fire', 1, 4, drag);
   }
+  /** A flash: a solid burst of white-hot polygon, gone in a blink. */
   flash(p, size = 3, life = 0.06) {
-    this.glows.spawn(p, null, size, life, 1, 0.85, 0.5);
+    this.puffs.spawn(p, null, size * 0.9, size * 2, life * 1.6 + 0.04, 'flash', 1, 0, 0);
   }
   spark(p, n = 4) {
     for (let i = 0; i < n; i++) {
