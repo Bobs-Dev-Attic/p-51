@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0
+- Bombs and rockets. Choose a loadout on the menu: two 500 lb bombs, six 5-inch HVAR rockets, both,
+  guns only, or Auto (bombs and rockets on the ground-attack mission, guns only otherwise). They
+  hang under the wings, and their weight and drag slow you until they're gone.
+- BOMB drops one bomb at a time, from alternate wings; RKT fires a pair of rockets, which streak
+  away on smoke trails. On a keyboard: X for a bomb, R for rockets.
+- A BOMB pipper on the ground shows where a bomb would land if released now, and an RKT pipper
+  shows where rockets would strike.
+- Bombs blast a wide area and leave big craters; rockets are smaller but hit where you aim. Drop
+  a bomb from too low and its blast will catch you too.
+
 ## 0.5.2
 - Enemy gunfire is louder, carries further and stays sharper at a distance.
 - An engine fire is now solid polygon flames licking back from the cowling, instead of a scatter

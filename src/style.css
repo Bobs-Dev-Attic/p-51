@@ -63,6 +63,10 @@ canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #throttle small { font: 11px monospace; margin-top: 4px; text-shadow: 0 1px 2px #000; }
 #fire-btn { position: absolute; right: calc(90px + env(safe-area-inset-right)); bottom: 26px; width: 96px; height: 96px; border-radius: 50% !important; background: #a0201855 !important; border: 2px solid #ff8a6a !important; font-size: 16px !important; }
 #fire-btn.down { background: #e0402a99 !important; }
+#ord-btns { position: absolute; right: calc(196px + env(safe-area-inset-right)); bottom: 26px; display: flex; flex-direction: column; gap: 8px; }
+#ord-btns button { min-width: 64px !important; padding: 9px 8px !important; border-color: #f2c21a99 !important; }
+#top-right .ord { font-size: 12px; color: #ffe08a; margin-right: 8px; }
+#loadout { width: 100%; font: 13px "Trebuchet MS", sans-serif; padding: 7px; background: #00000066; color: #eef0e6; border: 1px solid #ffffff44; border-radius: 6px; }
 #rudder { position: absolute; right: calc(86px + env(safe-area-inset-right)); bottom: 132px; display: flex; gap: 8px; opacity: 0.9; }
 #rudder button { min-width: 58px !important; padding: 10px 8px !important; }
 

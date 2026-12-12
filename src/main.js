@@ -9,6 +9,7 @@ import { Game } from './game.js';
 import { createControls } from './controls.js';
 import { MISSIONS, MISSION_ORDER } from './missions.js';
 import { LIVERIES } from './livery.js';
+import { LOADOUTS } from './ordnance.js';
 import { settings, saveSettings, records, assists } from './storage.js';
 import { initAudio, setVolume, suspendAudio, resumeAudio } from './audio.js';
 import { WORLD } from './terrain.js';
@@ -68,6 +69,10 @@ function buildMenu() {
     b.addEventListener('click', () => startMission(k));
     list.appendChild(b);
   }
+  const lo = $('loadout');
+  lo.innerHTML = Object.entries(LOADOUTS).map(([k, L]) => `<option value="${k}">${L.name}${L.desc ? ` (${L.desc.toLowerCase()})` : L.bombs || L.rockets ? ` (${[L.bombs ? `${L.bombs} × 500 lb` : '', L.rockets ? `${L.rockets} HVAR` : ''].filter(Boolean).join(', ')})` : ''}</option>`).join('');
+  lo.value = settings().loadout;
+  lo.onchange = () => saveSettings({ loadout: lo.value });
   const lv = $('liveries');
   lv.innerHTML = '';
   const swatch = { silver: 'linear-gradient(90deg,#d8dde2,#9aa1a8 60%,#f2c21a 60% 80%,#111 80%)', olive: 'linear-gradient(90deg,#4d5233 60%,#c42020 60%)', sweden: 'linear-gradient(90deg,#bfc4c2 60%,#1d4f9a 60% 80%,#e8c21c 80%)' };

@@ -84,6 +84,8 @@ export function createControls() {
   hold('rud-r', () => { rudR = true; }, () => { rudR = false; });
   tap('view-btn', 'view');
   tap('gauges-btn', 'gauges');
+  tap('bomb-btn', 'bomb');
+  tap('rkt-btn', 'rocket');
   tap('gear-btn', 'gear');
   tap('flaps-btn', 'flaps');
   tap('pause-btn', 'pause');
@@ -116,7 +118,7 @@ export function createControls() {
   function calibrate() { st.tilt.cx = st.tilt.x; st.tilt.cy = st.tilt.y; }
 
   // Keyboard.
-  const KEYMAP = { i: 'gauges', v: 'view', c: 'view', g: 'gear', f: 'flaps', p: 'pause', escape: 'pause' };
+  const KEYMAP = { x: 'bomb', r: 'rocket', i: 'gauges', v: 'view', c: 'view', g: 'gear', f: 'flaps', p: 'pause', escape: 'pause' };
   window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
     if (KEYMAP[k] && !e.repeat) st.events.push(KEYMAP[k]);

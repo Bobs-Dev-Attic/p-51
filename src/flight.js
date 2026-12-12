@@ -96,6 +96,8 @@ export function createState() {
     trimAlpha: 0.05, groundPitch: P51.threePoint, groundSpeed: 0, heading: 0,
     vs: 0, agl: 0,
     fuel: P51.fuel, // US gallons
+    stores: 0, // kg of bombs and rockets under the wings
+    storesDrag: 0, // their added drag coefficient
   };
 }
 
@@ -168,7 +170,8 @@ function airStep(s, ctl, dt, rho, power, assist) {
   s.alpha = alpha; s.beta = beta;
   const qd = 0.5 * rho * V * V;
   const { S, b, c, I } = P51;
-  const W = P51.mass * G;
+  const mass = P51.mass + s.stores;
+  const W = mass * G;
 
   // Auto-trim: the stick's neutral holds about one g, as a pilot would trim.
   const want = Math.max(-0.05, Math.min(0.2, (W / Math.max(qd * S, 1) - P51.CL0 - s.flaps * 0.38) / P51.CLa));
@@ -194,7 +197,7 @@ function airStep(s, ctl, dt, rho, power, assist) {
 
   // --- forces (body axes) ---
   const CL = liftCoef(alpha, s.flaps);
-  const CD = dragCoef(alpha, CL, s.flaps, s.gear, s.mach);
+  const CD = dragCoef(alpha, CL, s.flaps, s.gear, s.mach) + s.storesDrag;
   _tmp.copy(_vb).divideScalar(V); // airflow direction
   _lift.crossVectors(RIGHT, _tmp);
   if (_lift.lengthSq() < 1e-6) _lift.set(0, 1, 0);
@@ -233,7 +236,7 @@ function airStep(s, ctl, dt, rho, power, assist) {
   if (s.w.lengthSq() > 64) s.w.setLength(8);
   if (!Number.isFinite(s.vel.x + s.vel.y + s.vel.z)) s.vel.set(0, 0, -100).applyQuaternion(s.q);
   // integrate
-  s.vel.addScaledVector(_f, dt / P51.mass);
+  s.vel.addScaledVector(_f, dt / mass);
   s.pos.addScaledVector(s.vel, dt);
   const wl = s.w.length();
   if (wl > 1e-6) {
@@ -273,7 +276,8 @@ function checkContact(s) {
 
 function groundStep(s, ctl, dt, rho, power) {
   const { S } = P51;
-  const W = P51.mass * G;
+  const mass = P51.mass + s.stores;
+  const W = mass * G;
   const v = s.groundSpeed;
   s.tas = v; s.ias = v * Math.sqrt(rho / 1.225); s.mach = v / 340; s.beta = 0; s.stall = 0;
   // The tail comes up as the speed builds (the pilot eases the stick forward), and the
@@ -288,14 +292,14 @@ function groundStep(s, ctl, dt, rho, power) {
   const qd = 0.5 * rho * v * v;
   const CL = liftCoef(alpha, s.flaps);
   const L = CL * qd * S;
-  const D = dragCoef(alpha, CL, s.flaps, 1, 0) * qd * S;
+  const D = (dragCoef(alpha, CL, s.flaps, 1, 0) + s.storesDrag) * qd * S;
   const T = thrustFor(power, v);
   s.thrust = T;
   const N = Math.max(0, W - L);
   // brakes with the throttle closed (gently while fast, or she'd nose over), rolling friction otherwise
   const braking = ctl.brake || ctl.throttle < 0.05;
   const brake = braking ? (v > 30 ? 0.22 : 0.35) : 0.025;
-  const a = (T - D - brake * N * Math.sign(v)) / P51.mass;
+  const a = (T - D - brake * N * Math.sign(v)) / mass;
   s.groundSpeed = Math.max(0, v + a * dt);
   if (s.groundSpeed < 0.05 && T < brake * N) s.groundSpeed = 0;
   // Steering: the tail wheel at low speed, the rudder as the speed builds.
