@@ -1,0 +1,180 @@
+name: Android APK
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # Every build is numbered; the in-game updater compares this against the latest release.
+  BUILD_NUMBER: ${{ github.run_number }}
+
+# Actions are pinned to commit SHAs (the tag they were taken from is in the comment).
+permissions:
+  contents: read
+
+jobs:
+  # Fast web-only check on every push and pull request: lint, unit tests, a production build.
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  # The 10-minute Android build: pull requests, manual runs, the default branch and version tags only.
+  build:
+    needs: check
+    if: github.event_name != 'push' || github.ref_name == github.event.repository.default_branch || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      # ubuntu-latest ships with the Android SDK preinstalled (ANDROID_HOME).
+
+      # Updates only install over an existing copy if every build carries the same signature, so
+      # every build that can reach players is signed with the key in the ANDROID_DEBUG_KEYSTORE_B64
+      # secret (see README), and fails without it. Pull requests don't get the secret: they're
+      # built with a throwaway key, to check that they build, and nothing of theirs is uploaded.
+      # A manual run without the secret also gets a throwaway key: its APK is for testing only.
+      - name: Restore signing key from secret
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          mkdir -p ~/.android
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          elif [ "${{ github.event_name }}" = "pull_request" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "::warning::No ANDROID_DEBUG_KEYSTORE_B64 secret: this APK is signed with a throwaway key, for testing only (it cannot update an installed copy)."
+            keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey \
+              -keypass android -keyalg RSA -keysize 2048 -validity 1 -dname "CN=Pull request build,O=Android,C=US"
+          else
+            echo "::error::The ANDROID_DEBUG_KEYSTORE_B64 secret is not set: a build signed with any other key could not update installed copies (see README)."
+            exit 1
+          fi
+          FP=$(keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep -m1 'SHA256:' | awk '{print $2}')
+          echo "Signing key SHA-256: $FP"
+          echo "SIGNING_FP=$FP" >> $GITHUB_ENV
+          # Gradle signs with this file (android/app/build.gradle reads P51_KEYSTORE).
+          echo "P51_KEYSTORE=$HOME/.android/debug.keystore" >> $GITHUB_ENV
+
+      - name: Read game version
+        env:
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          echo "APP_VERSION=$VER" >> $GITHUB_ENV
+          # This version's section of CHANGELOG.md becomes the release notes.
+          awk -v v="$VER" '$0 ~ "^## "v"( |$)" {f=1; next} /^## / {f=0} f' CHANGELOG.md > release-notes.md
+          {
+            echo
+            echo "Commit: $(printf '%s\n' "$COMMIT_MSG" | head -1) (${GITHUB_SHA::7})"
+            echo
+            echo "Signing key SHA-256: $SIGNING_FP"
+          } >> release-notes.md
+          cat release-notes.md
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web bundle and sync into Android project
+        run: |
+          npm run build
+          npx cap sync android
+
+      # The Play bundle is signed with the upload key from the ANDROID_UPLOAD_KEYSTORE_B64 and
+      # ANDROID_UPLOAD_KEY_PASSWORD secrets (ANDROID_UPLOAD_KEY_ALIAS, default "upload"), on
+      # version tags only. Other builds still build it, unsigned, to check that it builds.
+      - name: Restore upload key (version tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          UPLOAD_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          UPLOAD_PW: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+          UPLOAD_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+        run: |
+          if [ -z "$UPLOAD_B64" ] || [ -z "$UPLOAD_PW" ]; then
+            echo "::warning::No upload key secrets: the Play bundle is left unsigned (see README)."
+            exit 0
+          fi
+          echo "$UPLOAD_B64" | base64 -d > "$RUNNER_TEMP/upload.keystore"
+          echo "::add-mask::$UPLOAD_PW"
+          {
+            echo "P51_UPLOAD_KEYSTORE=$RUNNER_TEMP/upload.keystore"
+            echo "P51_UPLOAD_PASSWORD=$UPLOAD_PW"
+            echo "P51_UPLOAD_ALIAS=${UPLOAD_ALIAS:-upload}"
+            echo "PLAY_SIGNED=1"
+          } >> $GITHUB_ENV
+
+      # Release builds: not debuggable, and the WebView can't be inspected.
+      - name: Build the sideload APK and the Play bundle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleSideloadRelease bundlePlayRelease --no-daemon
+
+      # Fail rather than publish an APK whose signature does not match the key in the notes.
+      - name: Check APK signature
+        run: |
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          GOT=$("$APKSIGNER" verify --print-certs android/app/build/outputs/apk/sideload/release/app-sideload-release.apk | grep -m1 'SHA-256 digest' | awk '{print $NF}' | tr a-f A-F)
+          WANT=$(echo "$SIGNING_FP" | tr -d : | tr a-f A-F)
+          echo "APK signed with $GOT, expected $WANT"
+          [ "$GOT" = "$WANT" ]
+
+      - name: Upload APK
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: p51-mustang-apk
+          path: android/app/build/outputs/apk/sideload/release/app-sideload-release.apk
+
+      # Pushes to the default branch publish a numbered release the game can update from.
+      - name: Prepare release APK
+        if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+        run: cp android/app/build/outputs/apk/sideload/release/app-sideload-release.apk p51-mustang-build-${{ github.run_number }}.apk
+
+      - name: Publish build release
+        if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: v${{ env.APP_VERSION }} (build ${{ github.run_number }})
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          body_path: release-notes.md
+          files: p51-mustang-build-${{ github.run_number }}.apk
+
+      - name: Attach APK to release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          files: android/app/build/outputs/apk/sideload/release/app-sideload-release.apk
+
+      # The bundle to upload to Google Play (kept as a workflow artifact, not published).
+      - name: Upload Play bundle (tags only)
+        if: startsWith(github.ref, 'refs/tags/v') && env.PLAY_SIGNED == '1'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: p51-mustang-play-aab
+          path: android/app/build/outputs/bundle/playRelease/app-play-release.aab

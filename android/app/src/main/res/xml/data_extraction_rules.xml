@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later: what goes into a cloud backup and a device-to-device transfer.
+     Only the saved game (options, campaign progress, best scores: the WebView's local storage)
+     and app preferences; never the downloaded update files (in the cache, not backed up). -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="root" path="app_webview/" />
+        <include domain="sharedpref" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="root" path="app_webview/" />
+        <include domain="sharedpref" path="." />
+    </device-transfer>
+</data-extraction-rules>

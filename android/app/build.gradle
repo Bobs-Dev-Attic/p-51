@@ -1,0 +1,88 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace = "com.bobsdevattic.p51"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.bobsdevattic.p51"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        // CI stamps every build with its run number so the in-game updater can compare builds.
+        versionCode((System.getenv("BUILD_NUMBER") ?: "1").toInteger())
+        // versionName is the game version from package.json (see CHANGELOG.md).
+        versionName new groovy.json.JsonSlurper().parse(rootProject.file("../package.json")).version
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    // Two builds of the game. "sideload" is the APK published on GitHub, which updates itself
+    // from the releases there; "play" is the bundle for Google Play, which updates it instead, so
+    // it has no updater and no permission to install apps (src/sideload holds what differs).
+    flavorDimensions = ["dist"]
+    productFlavors {
+        sideload { dimension "dist" }
+        play { dimension "dist" }
+    }
+    // Signing. Debug builds and the sideload APK are signed with the key in P51_KEYSTORE (CI restores it from the
+    // ANDROID_DEBUG_KEYSTORE_B64 secret): every build carries the same signature, so each one
+    // installs over the last. The Play bundle is signed with the upload key in P51_UPLOAD_KEYSTORE
+    // (Play App Signing re-signs it for players). Locally, without them, the default debug key
+    // signs debug builds and release builds come out unsigned.
+    signingConfigs {
+        debug {
+            def ks = System.getenv("P51_KEYSTORE")
+            if (ks) {
+                storeFile file(ks)
+                storePassword "android"
+                keyAlias "androiddebugkey"
+                keyPassword "android"
+            }
+        }
+        upload {
+            def ks = System.getenv("P51_UPLOAD_KEYSTORE")
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("P51_UPLOAD_PASSWORD")
+                keyAlias System.getenv("P51_UPLOAD_ALIAS") ?: "upload"
+                keyPassword System.getenv("P51_UPLOAD_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+    // Each flavour's release build takes its own key (left unsigned where the key isn't given).
+    if (System.getenv("P51_KEYSTORE")) productFlavors.sideload.signingConfig = signingConfigs.debug
+    if (System.getenv("P51_UPLOAD_KEYSTORE")) productFlavors.play.signingConfig = signingConfigs.upload
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

@@ -1,0 +1,23 @@
+<!DOCTYPE html><html><body style="margin:0;overflow:hidden"><canvas id="c"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { createWorld } from '../src/world.js';
+import { buildP51 } from '../src/plane.js';
+const P = new URLSearchParams(location.search);
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true });
+r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping;
+const w = createWorld(r, 'low', { terrain: P.get('terrain') === '1' });
+const cam = new THREE.PerspectiveCamera(+(P.get('fov') || 35), innerWidth / innerHeight, 0.05, 60000);
+const plane = buildP51(P.get('liv') || 'silver', { envMap: w.envMap, cockpit: P.get('nopit') ? false : true });
+w.scene.add(plane.root);
+plane.root.position.y = +(P.get('y') || 0);
+const st = { rpm: 0, flaps: 0, gear: +(P.get('gear') ?? 1), throttle: 0.5, q: new THREE.Quaternion(), pos: new THREE.Vector3(0,1000,0), ias: 100, vs: 0, g: 1, engine: 1, w: new THREE.Vector3(), beta: 0 };
+plane.update(st, { pitch: 0, roll: 0, yaw: 0 }, 0.016);
+const [x, y, z] = (P.get('cam') || '9,3,-9').split(',').map(Number);
+const [tx, ty, tz] = (P.get('look') || '0,0,0').split(',').map(Number);
+cam.position.set(x, y + plane.root.position.y, z); cam.lookAt(tx, ty + plane.root.position.y, tz);
+if (P.get('pit')) { plane.setCockpitView(true); }
+w.update(cam);
+r.render(w.scene, cam);
+window.plane = plane; window.done = true;
+</script></body></html>

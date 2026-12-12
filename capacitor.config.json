@@ -1,0 +1,8 @@
+{
+  "appId": "com.bobsdevattic.p51",
+  "appName": "P-51 Mustang",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#2a3a52"
+  }
+}

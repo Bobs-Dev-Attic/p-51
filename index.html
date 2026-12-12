@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#2a3a52" />
+  <title>P-51 Mustang</title>
+  <link rel="icon" type="image/png" href="/icon-192.png">
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="loading"><b>P-51 MUSTANG</b><span id="loading-msg">LOADING…</span></div>
+  <canvas id="game"></canvas>
+  <div id="gfx"></div>
+  <div id="hurt"></div>
+
+  <div id="hud" class="hidden">
+    <canvas id="overlay"></canvas>
+    <div id="hitmark">✕</div>
+    <div id="top-left">
+      <div class="gauge"><b id="spd">0</b><small id="spd-u">MPH</small></div>
+      <div class="gauge"><b id="alt">0</b><small id="alt-u">FT</small></div>
+      <div class="sub"><span id="vs">▲ 0</span> · <span id="gload">1.0 G</span></div>
+    </div>
+    <div id="top-right">
+      <div class="score">SCORE <b id="score">0</b></div>
+      <div class="ammo">.50 CAL <b id="ammo">1880</b></div>
+      <div class="bar"><div id="hp"></div></div>
+    </div>
+    <div id="objective"></div>
+    <div id="warn"></div>
+    <div id="banner"></div>
+    <canvas id="radar"></canvas>
+
+    <!-- touch controls -->
+    <div id="stick-zone"><div id="stick-base"><div id="stick-knob"></div></div><span class="hint">DRAG TO FLY</span></div>
+    <div id="look-zone"></div>
+    <div id="buttons-top">
+      <button id="view-btn">VIEW</button>
+      <button id="gear-btn">GEAR<small>DOWN</small></button>
+      <button id="flaps-btn">FLAPS<small>UP</small></button>
+      <button id="pause-btn" aria-label="Pause">II</button>
+    </div>
+    <div id="throttle"><div id="throttle-track"><div id="throttle-thumb"></div></div><small>THR <b id="throttle-n">0</b></small></div>
+    <button id="fire-btn">FIRE</button>
+    <div id="rudder"><button id="rud-l">◀ RUD</button><button id="rud-r">RUD ▶</button></div>
+  </div>
+
+  <div id="menu" class="screen hidden">
+    <div class="title"><h1>P-51 MUSTANG</h1><h2>WWII FLIGHT SIMULATOR</h2></div>
+    <div class="cols">
+      <div class="col">
+        <div id="missions"></div>
+      </div>
+      <div class="col narrow">
+        <div class="panel">
+          <h3>PAINT SCHEME</h3>
+          <div id="liveries"></div>
+        </div>
+        <div class="row">
+          <button id="options-btn" class="ghost">OPTIONS</button>
+          <button id="help-btn" class="ghost">HOW TO FLY</button>
+        </div>
+        <div id="update" class="panel">
+          <div id="version"></div>
+          <div id="update-msg"></div>
+          <div id="update-bar" class="hidden"><i></i></div>
+          <div class="row">
+            <button id="update-btn" class="hidden">INSTALL UPDATE</button>
+            <button id="update-check" class="ghost small">CHECK FOR UPDATES</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="options" class="screen hidden">
+    <h1>OPTIONS</h1>
+    <div class="opts">
+      <label>Controls <select id="o-tilt"><option value="0">Touch stick</option><option value="1">Tilt the phone</option></select></label>
+      <label>Stick <select id="o-invert"><option value="0">Drag down = nose up (as a real stick)</option><option value="1">Drag up = nose up</option></select></label>
+      <label>Sensitivity <input id="o-sens" type="range" min="0.5" max="1.6" step="0.05" /></label>
+      <label>Flying <select id="o-assist"><option value="arcade">Arcade: no stalls, auto rudder, tough</option><option value="normal">Normal: auto rudder</option><option value="sim">Simulation: no help</option></select></label>
+      <label>Gunsight <select id="o-lead"><option value="1">Gyro lead (K-14)</option><option value="0">Fixed</option></select></label>
+      <label>Units <select id="o-units"><option value="imperial">mph and feet</option><option value="metric">km/h and metres</option></select></label>
+      <label>Graphics <select id="o-quality"><option value="low">Low (faster)</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+      <label>Volume <input id="o-vol" type="range" min="0" max="1" step="0.05" /></label>
+      <label>Vibration <select id="o-haptics"><option value="1">On</option><option value="0">Off</option></select></label>
+      <label>Updates <select id="o-auto"><option value="1">Download new versions automatically</option><option value="0">Only when I check</option></select></label>
+    </div>
+    <p id="o-note" class="note"></p>
+    <div class="row"><button id="calib-btn" class="ghost">CALIBRATE TILT</button><button id="options-back">DONE</button></div>
+  </div>
+
+  <div id="help" class="screen hidden">
+    <h1>HOW TO FLY</h1>
+    <div class="helptext">
+      <p><b>Stick</b>: drag on the left half of the screen. Drag left and right to roll, down to pull the nose up, up to push it down (as a real stick: you can swap this in Options). Or choose <b>Tilt the phone</b> in Options.</p>
+      <p><b>Throttle</b>: the lever on the right edge. <b>Rudder</b>: the pedals at the bottom. <b>FIRE</b>: the six .50s, converging 300 yards ahead. Short bursts: you have 1,880 rounds.</p>
+      <p><b>Take-off</b>: flaps to TAKE-OFF, full throttle, keep straight with the rudder. The tail comes up by itself; at about 100 mph ease the stick back. Gear up once you're climbing.</p>
+      <p><b>Landing</b>: line up from a few miles out, gear DOWN, flaps FULL, about 130 mph, a gentle descent. Throttle back over the runway and hold her off: let her settle.</p>
+      <p><b>Fighting</b>: the gunsight's ring of diamonds swings to where you must aim on the enemy nearest your nose: put the enemy in the ring and fire. Don't pull too hard: below about 110 mph or in a hard pull she'll stall. Over 6 G you'll start to grey out.</p>
+      <p><b>VIEW</b> switches between the chase view, the cockpit and a far chase. Drag the right of the screen to look around. Keyboard: arrows or WASD, Shift/Ctrl throttle, Q/E rudder, Space fire, G gear, F flaps, V view, P pause.</p>
+    </div>
+    <div class="row"><button id="help-back">BACK</button></div>
+  </div>
+
+  <div id="pause" class="screen hidden">
+    <h1>PAUSED</h1>
+    <div class="col center">
+      <button id="resume-btn">RESUME</button>
+      <button id="restart-btn" class="ghost">RESTART MISSION</button>
+      <button id="pause-options" class="ghost">OPTIONS</button>
+      <button id="quit-btn" class="ghost">QUIT TO MENU</button>
+    </div>
+  </div>
+
+  <div id="debrief" class="screen hidden">
+    <h1 id="db-title">MISSION COMPLETE</h1>
+    <p id="db-text"></p>
+    <div id="db-stats"></div>
+    <div class="row"><button id="db-retry">FLY AGAIN</button><button id="db-menu" class="ghost">MENU</button></div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
